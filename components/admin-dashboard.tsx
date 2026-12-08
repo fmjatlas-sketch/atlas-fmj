@@ -773,10 +773,7 @@ export function AdminDashboard() {
                 rows={5}
                 value={form.estruturas_observaveis}
                 onChange={(e) => setForm({ ...form, estruturas_observaveis: e.target.value })}
-                placeholder={"Vilosidades intestinais
-Células caliciformes
-Criptas de Lieberkühn
-Glândulas de Brunner"}
+               placeholder="Vilosidades intestinais (uma por linha)"
                 className="rounded-md border border-input bg-card p-3 text-sm outline-none focus:border-primary"
               />
             </div>
