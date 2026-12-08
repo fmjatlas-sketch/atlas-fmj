@@ -1,0 +1,1113 @@
+'use client'
+
+import Image from 'next/image'
+import Link from 'next/link'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ExternalLink,
+  FileEdit,
+  ImagePlus,
+  Loader2,
+  Lock,
+  LogOut,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import { getSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase'
+import type { Categoria, LaminaStatus } from '@/lib/types'
+
+type AdminImageItem = {
+  id?: string
+  url: string
+  legenda: string
+  aumento: string
+  com_marcacao: boolean
+  ordem: number
+}
+
+type AdminLamina = {
+  id: string
+  titulo: string
+  numero_acervo: string
+  categoria_id: string
+  orgao: string
+  tipo_material: string
+  coloracao: string
+  aumento: string
+  plano_corte: string
+  descricao_didatica: string
+  estruturas_observaveis: string
+  achados_principais: string
+  imagem_principal_url: string
+  status: LaminaStatus
+  tagsText: string
+  imagens: AdminImageItem[]
+}
+
+const EMPTY_FORM: Omit<AdminLamina, 'id'> = {
+  titulo: '',
+  numero_acervo: '',
+  categoria_id: '',
+  orgao: '',
+  tipo_material: '',
+  coloracao: '',
+  aumento: '',
+  plano_corte: '',
+  descricao_didatica: '',
+  estruturas_observaveis: '',
+  achados_principais: '',
+  imagem_principal_url: '',
+  status: 'rascunho',
+  tagsText: '',
+  imagens: [],
+}
+
+function sanitizeFileName(name: string) {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]/g, '-')
+    .toLowerCase()
+}
+
+export function AdminDashboard() {
+  const [session, setSession] = useState<Session | null>(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
+
+  const [categorias, setCategorias] = useState<Categoria[]>([])
+  const [laminas, setLaminas] = useState<AdminLamina[]>([])
+  const [dataLoading, setDataLoading] = useState(false)
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+
+  // Filters
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'todos' | LaminaStatus>('todos')
+  const [categoriaFilter, setCategoriaFilter] = useState<string>('todas')
+
+  // Form state
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [isFormOpen, setIsFormOpen] = useState(false)
+  const [form, setForm] = useState<Omit<AdminLamina, 'id'>>(EMPTY_FORM)
+  const [saving, setSaving] = useState(false)
+  const [uploadingMain, setUploadingMain] = useState(false)
+  const [uploadingExtra, setUploadingExtra] = useState(false)
+
+  const loadData = useCallback(async () => {
+    if (!isSupabaseConfigured) return
+    setDataLoading(true)
+    try {
+      const supabase = getSupabaseBrowserClient()
+      const [{ data: cats, error: catErr }, { data: rows, error: lamErr }] = await Promise.all([
+        supabase.from('categorias').select('id, nome, slug, ordem').order('ordem', { ascending: true }),
+        supabase
+          .from('laminas')
+          .select(
+            `
+            *,
+            laminas_imagens (id, lamina_id, url, legenda, aumento, com_marcacao, ordem),
+            laminas_tags (tags (id, nome))
+          `,
+          )
+          .order('numero_acervo', { ascending: true }),
+      ])
+
+      if (catErr) throw catErr
+      if (lamErr) throw lamErr
+
+      setCategorias(
+        (cats ?? []).map((c) => ({
+          id: String(c.id),
+          nome: c.nome,
+          slug: c.slug,
+          ordem: Number(c.ordem ?? 0),
+        })),
+      )
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mapped: AdminLamina[] = (rows ?? []).map((row: any) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const tagNames: string[] = (row.laminas_tags ?? [])
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .map((lt: any) => lt.tags?.nome)
+          .filter(Boolean)
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const imagens: AdminImageItem[] = (row.laminas_imagens ?? [])
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .map((img: any) => ({
+            id: String(img.id),
+            url: img.url ?? '',
+            legenda: img.legenda ?? '',
+            aumento: img.aumento ?? '',
+            com_marcacao: Boolean(img.com_marcacao),
+            ordem: Number(img.ordem ?? 0),
+          }))
+          .sort((a: AdminImageItem, b: AdminImageItem) => a.ordem - b.ordem)
+
+        return {
+          id: String(row.id),
+          titulo: row.titulo ?? '',
+          numero_acervo: row.numero_acervo ?? '',
+          categoria_id: row.categoria_id ? String(row.categoria_id) : '',
+          orgao: row.orgao ?? '',
+          tipo_material: row.tipo_material ?? '',
+          coloracao: row.coloracao ?? '',
+          aumento: row.aumento ?? '',
+          plano_corte: row.plano_corte ?? '',
+          descricao_didatica: row.descricao_didatica ?? '',
+          estruturas_observaveis: row.estruturas_observaveis ?? '',
+          achados_principais: row.achados_principais ?? '',
+          imagem_principal_url: row.imagem_principal_url ?? '',
+          status: row.status === 'publicado' ? 'publicado' : 'rascunho',
+          tagsText: tagNames.join(', '),
+          imagens,
+        }
+      })
+
+      setLaminas(mapped)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao carregar dados do Supabase.'
+      setFeedback({ type: 'error', message: msg })
+    } finally {
+      setDataLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false)
+      return
+    }
+    const supabase = getSupabaseBrowserClient()
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session)
+      setAuthLoading(false)
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession)
+    })
+    return () => {
+      sub.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (session) {
+      loadData()
+    }
+  }, [session, loadData])
+
+  const handleLogin = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setAuthError(null)
+    setSigningIn(true)
+    try {
+      const supabase = getSupabaseBrowserClient()
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) {
+        setAuthError('E-mail ou senha inválidos. Verifique suas credenciais.')
+      }
+    } catch {
+      setAuthError('Não foi possível conectar ao serviço de autenticação.')
+    } finally {
+      setSigningIn(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    const supabase = getSupabaseBrowserClient()
+    await supabase.auth.signOut()
+    setSession(null)
+    setIsFormOpen(false)
+    setEditingId(null)
+  }
+
+  const uploadToStorage = async (file: File, prefix: string): Promise<string> => {
+    const supabase = getSupabaseBrowserClient()
+    const cleanName = sanitizeFileName(file.name)
+    const path = `${prefix}/${Date.now()}-${cleanName}`
+    const { error } = await supabase.storage.from('laminas').upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+    })
+    if (error) throw error
+    const { data } = supabase.storage.from('laminas').getPublicUrl(path)
+    return data.publicUrl
+  }
+
+  const handleMainImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setUploadingMain(true)
+    setFeedback(null)
+    try {
+      const prefix = sanitizeFileName(form.numero_acervo || form.titulo || 'principal')
+      const url = await uploadToStorage(file, prefix)
+      setForm((prev) => ({ ...prev, imagem_principal_url: url }))
+      setFeedback({ type: 'success', message: 'Imagem principal enviada com sucesso!' })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar imagem.'
+      setFeedback({ type: 'error', message: `Falha no upload: ${msg}` })
+    } finally {
+      setUploadingMain(false)
+      event.target.value = ''
+    }
+  }
+
+  const handleExtraImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? [])
+    if (files.length === 0) return
+    setUploadingExtra(true)
+    setFeedback(null)
+    try {
+      const prefix = sanitizeFileName(form.numero_acervo || form.titulo || 'complementar')
+      const uploaded: AdminImageItem[] = []
+      for (let i = 0; i < files.length; i++) {
+        const url = await uploadToStorage(files[i], `${prefix}/extra`)
+        uploaded.push({
+          url,
+          legenda: files[i].name.replace(/\.[^.]+$/, ''),
+          aumento: '40x',
+          com_marcacao: false,
+          ordem: form.imagens.length + i + 1,
+        })
+      }
+      setForm((prev) => ({ ...prev, imagens: [...prev.imagens, ...uploaded] }))
+      setFeedback({ type: 'success', message: `${uploaded.length} imagem(ns) complementar(es) enviada(s)!` })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar imagem complementar.'
+      setFeedback({ type: 'error', message: `Falha no upload: ${msg}` })
+    } finally {
+      setUploadingExtra(false)
+      event.target.value = ''
+    }
+  }
+
+  const openNewForm = () => {
+    setEditingId(null)
+    setForm({ ...EMPTY_FORM, categoria_id: categorias[0]?.id ?? '' })
+    setFeedback(null)
+    setIsFormOpen(true)
+  }
+
+  const openEditForm = (lamina: AdminLamina) => {
+    setEditingId(lamina.id)
+    setForm({
+      titulo: lamina.titulo,
+      numero_acervo: lamina.numero_acervo,
+      categoria_id: lamina.categoria_id,
+      orgao: lamina.orgao,
+      tipo_material: lamina.tipo_material,
+      coloracao: lamina.coloracao,
+      aumento: lamina.aumento,
+      plano_corte: lamina.plano_corte,
+      descricao_didatica: lamina.descricao_didatica,
+      estruturas_observaveis: lamina.estruturas_observaveis,
+      achados_principais: lamina.achados_principais,
+      imagem_principal_url: lamina.imagem_principal_url,
+      status: lamina.status,
+      tagsText: lamina.tagsText,
+      imagens: lamina.imagens.map((img) => ({ ...img })),
+    })
+    setFeedback(null)
+    setIsFormOpen(true)
+  }
+
+  const handleSave = async (targetStatus: LaminaStatus) => {
+    if (!form.titulo.trim()) {
+      setFeedback({ type: 'error', message: 'Informe pelo menos o título da lâmina.' })
+      return
+    }
+    setSaving(true)
+    setFeedback(null)
+    try {
+      const supabase = getSupabaseBrowserClient()
+      const payload = {
+        titulo: form.titulo.trim(),
+        numero_acervo: form.numero_acervo.trim() || null,
+        categoria_id: form.categoria_id || null,
+        orgao: form.orgao.trim() || null,
+        tipo_material: form.tipo_material.trim() || null,
+        coloracao: form.coloracao.trim() || null,
+        aumento: form.aumento.trim() || null,
+        plano_corte: form.plano_corte.trim() || null,
+        descricao_didatica: form.descricao_didatica.trim() || null,
+        estruturas_observaveis: form.estruturas_observaveis.trim() || null,
+        achados_principais: form.achados_principais.trim() || null,
+        imagem_principal_url: form.imagem_principal_url.trim() || null,
+        status: targetStatus,
+        updated_at: new Date().toISOString(),
+      }
+
+      let laminaId = editingId
+      if (editingId) {
+        const { error } = await supabase.from('laminas').update(payload).eq('id', editingId)
+        if (error) throw error
+      } else {
+        const { data, error } = await supabase.from('laminas').insert(payload).select('id').single()
+        if (error) throw error
+        laminaId = String(data.id)
+      }
+
+      if (!laminaId) throw new Error('ID da lâmina não retornado.')
+
+      // Sync complementary images
+      const { error: delImgErr } = await supabase.from('laminas_imagens').delete().eq('lamina_id', laminaId)
+      if (delImgErr) throw delImgErr
+
+      const validImages = form.imagens.filter((img) => img.url.trim())
+      if (validImages.length > 0) {
+        const { error: insImgErr } = await supabase.from('laminas_imagens').insert(
+          validImages.map((img, idx) => ({
+            lamina_id: laminaId,
+            url: img.url.trim(),
+            legenda: img.legenda.trim() || `Imagem complementar ${idx + 1}`,
+            aumento: img.aumento.trim() || null,
+            com_marcacao: Boolean(img.com_marcacao),
+            ordem: idx + 1,
+          })),
+        )
+        if (insImgErr) throw insImgErr
+      }
+
+      // Sync tags
+      const { error: delTagErr } = await supabase.from('laminas_tags').delete().eq('lamina_id', laminaId)
+      if (delTagErr) throw delTagErr
+
+      const tagNames = [
+        ...new Set(
+          form.tagsText
+            .split(',')
+            .map((t) => t.replace(/^#/, '').trim())
+            .filter(Boolean),
+        ),
+      ]
+
+      if (tagNames.length > 0) {
+        const { error: upsertErr } = await supabase
+          .from('tags')
+          .upsert(
+            tagNames.map((nome) => ({ nome })),
+            { onConflict: 'nome' },
+          )
+        if (upsertErr) throw upsertErr
+
+        const { data: tagRows, error: fetchTagErr } = await supabase
+          .from('tags')
+          .select('id, nome')
+          .in('nome', tagNames)
+        if (fetchTagErr) throw fetchTagErr
+
+        if (tagRows && tagRows.length > 0) {
+          const { error: linkErr } = await supabase.from('laminas_tags').insert(
+            tagRows.map((t) => ({
+              lamina_id: laminaId,
+              tag_id: t.id,
+            })),
+          )
+          if (linkErr) throw linkErr
+        }
+      }
+
+      await loadData()
+      setIsFormOpen(false)
+      setEditingId(null)
+      setFeedback({
+        type: 'success',
+        message:
+          targetStatus === 'publicado'
+            ? 'Lâmina salva e publicada no portal público!'
+            : 'Lâmina salva como rascunho!',
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao salvar lâmina.'
+      setFeedback({ type: 'error', message: msg })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleToggleStatus = async (lamina: AdminLamina) => {
+    const nextStatus: LaminaStatus = lamina.status === 'publicado' ? 'rascunho' : 'publicado'
+    try {
+      const supabase = getSupabaseBrowserClient()
+      const { error } = await supabase
+        .from('laminas')
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq('id', lamina.id)
+      if (error) throw error
+      setLaminas((prev) => prev.map((l) => (l.id === lamina.id ? { ...l, status: nextStatus } : l)))
+      setFeedback({
+        type: 'success',
+        message:
+          nextStatus === 'publicado'
+            ? `“${lamina.titulo}” agora está publicada no portal público.`
+            : `“${lamina.titulo}” foi movida para rascunho.`,
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao atualizar status.'
+      setFeedback({ type: 'error', message: msg })
+    }
+  }
+
+  const handleDelete = async (lamina: AdminLamina) => {
+    const confirmed = window.confirm(
+      `Tem certeza que deseja excluir a lâmina "${lamina.titulo}" (${lamina.numero_acervo || 'sem número'})? Esta ação não pode ser desfeita.`,
+    )
+    if (!confirmed) return
+    try {
+      const supabase = getSupabaseBrowserClient()
+      const { error } = await supabase.from('laminas').delete().eq('id', lamina.id)
+      if (error) throw error
+      setLaminas((prev) => prev.filter((l) => l.id !== lamina.id))
+      setFeedback({ type: 'success', message: `Lâmina “${lamina.titulo}” excluída.` })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao excluir lâmina.'
+      setFeedback({ type: 'error', message: msg })
+    }
+  }
+
+  const categoriaMap = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const c of categorias) m.set(c.id, c.nome)
+    return m
+  }, [categorias])
+
+  const filteredLaminas = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return laminas.filter((l) => {
+      if (statusFilter !== 'todos' && l.status !== statusFilter) return false
+      if (categoriaFilter !== 'todas' && l.categoria_id !== categoriaFilter) return false
+      if (!q) return true
+      return [l.titulo, l.orgao, l.numero_acervo, l.coloracao, categoriaMap.get(l.categoria_id) ?? ''].some((field) =>
+        field.toLowerCase().includes(q),
+      )
+    })
+  }, [laminas, search, statusFilter, categoriaFilter, categoriaMap])
+
+  const totalPublicadas = laminas.filter((l) => l.status === 'publicado').length
+  const totalRascunhos = laminas.filter((l) => l.status === 'rascunho').length
+
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="mx-auto flex max-w-lg flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
+          <Lock className="size-5" aria-hidden="true" />
+        </span>
+        <h1 className="text-2xl font-bold">Conecte o Supabase na Vercel</h1>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Para ativar o login administrativo e o gerenciamento das lâminas, adicione as variáveis{' '}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">NEXT_PUBLIC_SUPABASE_URL</code> e{' '}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+          </code>{' '}
+          nas configurações do projeto na Vercel e faça um novo deploy.
+        </p>
+        <Link href="/" className="font-semibold text-primary hover:underline">
+          Voltar ao portal público
+        </Link>
+      </div>
+    )
+  }
+
+  if (authLoading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-muted-foreground">
+        <Loader2 className="mr-2 size-5 animate-spin" /> Verificando sessão...
+      </div>
+    )
+  }
+
+  if (!session) {
+    return (
+      <div className="mx-auto flex w-full max-w-md flex-col gap-6 rounded-lg border border-border bg-card p-8 shadow-sm">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
+            <Lock className="size-5" aria-hidden="true" />
+          </span>
+          <h1 className="text-2xl font-bold">Acesso Administrativo</h1>
+          <p className="text-sm text-muted-foreground">
+            Entre com o e-mail e a senha cadastrados no Supabase para gerenciar o acervo da FMJ.
+          </p>
+        </div>
+
+        <form onSubmit={handleLogin} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="admin-email" className="text-sm font-semibold">
+              E-mail
+            </label>
+            <input
+              id="admin-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="atlashistologia.fmj@gmail.com"
+              className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="admin-password" className="text-sm font-semibold">
+              Senha
+            </label>
+            <input
+              id="admin-password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
+            />
+          </div>
+
+          {authError && (
+            <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{authError}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={signingIn}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+          >
+            {signingIn && <Loader2 className="size-4 animate-spin" />}
+            Entrar no painel
+          </button>
+        </form>
+
+        <Link href="/" className="text-center text-sm font-medium text-primary hover:underline">
+          ← Voltar ao portal público
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-6">
+      {/* Top Bar */}
+      <div className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-card px-6 py-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold">Painel Administrativo — Atlas FMJ</h1>
+          <p className="text-sm text-muted-foreground">Conectado como {session.user.email}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:border-primary hover:text-primary"
+          >
+            <ExternalLink className="size-4" />
+            Ver site público
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10"
+          >
+            <LogOut className="size-4" />
+            Sair
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div
+          className={`rounded-md border px-4 py-3 text-sm font-medium ${
+            feedback.type === 'success'
+              ? 'border-primary/30 bg-secondary text-secondary-foreground'
+              : 'border-destructive/30 bg-destructive/10 text-destructive'
+          }`}
+        >
+          {feedback.message}
+        </div>
+      )}
+
+      {isFormOpen ? (
+        <section className="flex flex-col gap-6 rounded-lg border border-border bg-card p-6">
+          <div className="flex items-center justify-between border-b border-border pb-4">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFormOpen(false)
+                  setEditingId(null)
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:border-primary"
+              >
+                <ArrowLeft className="size-4" />
+                Voltar
+              </button>
+              <h2 className="text-xl font-bold">{editingId ? 'Editar Lâmina' : 'Nova Lâmina'}</h2>
+            </div>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5 md:col-span-2">
+              <label className="text-sm font-semibold">Título da lâmina *</label>
+              <input
+                type="text"
+                value={form.titulo}
+                onChange={(e) => setForm({ ...form, titulo: e.target.value })}
+                placeholder="Ex: Duodeno (Corte Transversal)"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Número no acervo FMJ</label>
+              <input
+                type="text"
+                value={form.numero_acervo}
+                onChange={(e) => setForm({ ...form, numero_acervo: e.target.value })}
+                placeholder="Ex: 34, 1a, FMJ-042"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Sistema / Tecido</label>
+              <select
+                value={form.categoria_id}
+                onChange={(e) => setForm({ ...form, categoria_id: e.target.value })}
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              >
+                <option value="">Selecione um sistema...</option>
+                {categorias.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Órgão (para agrupamento)</label>
+              <input
+                type="text"
+                value={form.orgao}
+                onChange={(e) => setForm({ ...form, orgao: e.target.value })}
+                placeholder="Ex: Duodeno, Rim, Fígado"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Coloração</label>
+              <input
+                type="text"
+                value={form.coloracao}
+                onChange={(e) => setForm({ ...form, coloracao: e.target.value })}
+                placeholder="Ex: H.E., Mallory, PAS, Verhoeff"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Aumento óptico</label>
+              <input
+                type="text"
+                value={form.aumento}
+                onChange={(e) => setForm({ ...form, aumento: e.target.value })}
+                placeholder="Ex: 4x, 10x, 40x"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Plano de corte</label>
+              <input
+                type="text"
+                value={form.plano_corte}
+                onChange={(e) => setForm({ ...form, plano_corte: e.target.value })}
+                placeholder="Ex: Transversal, Longitudinal"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Tipo de material</label>
+              <input
+                type="text"
+                value={form.tipo_material}
+                onChange={(e) => setForm({ ...form, tipo_material: e.target.value })}
+                placeholder="Ex: Corte histológico humano"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Tags (separadas por vírgula)</label>
+              <input
+                type="text"
+                value={form.tagsText}
+                onChange={(e) => setForm({ ...form, tagsText: e.target.value })}
+                placeholder="Ex: Digestório, Duodeno, Mucosa, HE, Epitélio"
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5 md:col-span-2">
+              <label className="text-sm font-semibold">Descrição Didática</label>
+              <textarea
+                rows={4}
+                value={form.descricao_didatica}
+                onChange={(e) => setForm({ ...form, descricao_didatica: e.target.value })}
+                placeholder="Descreva a organização geral do tecido e o que o estudante deve observar..."
+                className="rounded-md border border-input bg-card p-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Estruturas Observáveis (uma por linha)</label>
+              <textarea
+                rows={5}
+                value={form.estruturas_observaveis}
+                onChange={(e) => setForm({ ...form, estruturas_observaveis: e.target.value })}
+                placeholder={"Vilosidades intestinais
+Células caliciformes
+Criptas de Lieberkühn
+Glândulas de Brunner"}
+                className="rounded-md border border-input bg-card p-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold">Achados Principais</label>
+              <textarea
+                rows={5}
+                value={form.achados_principais}
+                onChange={(e) => setForm({ ...form, achados_principais: e.target.value })}
+                placeholder="Destaque a característica mais marcante para identificar esta lâmina na prova prática..."
+                className="rounded-md border border-input bg-card p-3 text-sm outline-none focus:border-primary"
+              />
+            </div>
+
+            {/* Main Image Upload */}
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Imagem Principal da Lâmina</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Envie a foto direto do computador (JPG, PNG ou WebP). Ela será salva no Supabase Storage.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                  {uploadingMain ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                  {uploadingMain ? 'Enviando...' : 'Escolher imagem'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleMainImageUpload}
+                    disabled={uploadingMain}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {form.imagem_principal_url && (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <div className="relative aspect-[4/3] w-48 overflow-hidden rounded-md border border-border bg-card">
+                    <Image
+                      src={form.imagem_principal_url}
+                      alt="Prévia da imagem principal"
+                      fill
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="flex flex-1 flex-col gap-2">
+                    <input
+                      type="url"
+                      value={form.imagem_principal_url}
+                      onChange={(e) => setForm({ ...form, imagem_principal_url: e.target.value })}
+                      className="h-9 rounded-md border border-input bg-card px-2.5 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, imagem_principal_url: '' })}
+                      className="w-fit text-xs font-medium text-destructive hover:underline"
+                    >
+                      Remover imagem principal
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Complementary Images */}
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Imagens Complementares (outros aumentos ou com setas)</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Adicione fotos em 10x, 40x, 100x ou versões com setas/marcações didáticas.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-primary bg-card px-3 py-2 text-sm font-semibold text-primary hover:bg-secondary">
+                  {uploadingExtra ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
+                  {uploadingExtra ? 'Enviando...' : 'Adicionar fotos'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleExtraImageUpload}
+                    disabled={uploadingExtra}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {form.imagens.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {form.imagens.map((img, idx) => (
+                    <div key={`${img.url}-${idx}`} className="flex gap-3 rounded-md border border-border bg-card p-3">
+                      <div className="relative aspect-[4/3] w-28 shrink-0 overflow-hidden rounded bg-muted">
+                        <Image src={img.url} alt="" fill className="object-cover" />
+                      </div>
+                      <div className="flex flex-1 flex-col gap-2">
+                        <input
+                          type="text"
+                          value={img.legenda}
+                          onChange={(e) => {
+                            const next = [...form.imagens]
+                            next[idx] = { ...next[idx], legenda: e.target.value }
+                            setForm({ ...form, imagens: next })
+                          }}
+                          placeholder="Legenda (ex: Detalhe 40x com setas)"
+                          className="h-8 rounded border border-input px-2 text-xs"
+                        />
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={img.aumento}
+                            onChange={(e) => {
+                              const next = [...form.imagens]
+                              next[idx] = { ...next[idx], aumento: e.target.value }
+                              setForm({ ...form, imagens: next })
+                            }}
+                            placeholder="Aumento (40x)"
+                            className="h-8 w-24 rounded border border-input px-2 text-xs"
+                          />
+                          <label className="flex items-center gap-1.5 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={img.com_marcacao}
+                              onChange={(e) => {
+                                const next = [...form.imagens]
+                                next[idx] = { ...next[idx], com_marcacao: e.target.checked }
+                                setForm({ ...form, imagens: next })
+                              }}
+                              className="accent-primary"
+                            />
+                            Com setas
+                          </label>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm({ ...form, imagens: form.imagens.filter((_, i) => i !== idx) })
+                          }
+                          className="w-fit text-xs text-destructive hover:underline"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave('rascunho')}
+              className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2.5 text-sm font-semibold hover:border-primary disabled:opacity-60"
+            >
+              <FileEdit className="size-4" />
+              Salvar como Rascunho
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave('publicado')}
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+              Salvar e Publicar
+            </button>
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* Summary cards */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-lg border border-border bg-card p-5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total no acervo</p>
+              <p className="mt-1 text-3xl font-bold tabular-nums">{laminas.length}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">Publicadas no portal</p>
+              <p className="mt-1 text-3xl font-bold tabular-nums text-primary">{totalPublicadas}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Em rascunho</p>
+              <p className="mt-1 text-3xl font-bold tabular-nums">{totalRascunhos}</p>
+            </div>
+          </div>
+
+          {/* Toolbar */}
+          <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-1 flex-wrap items-center gap-3">
+              <div className="relative min-w-56 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar por título, órgão ou nº..."
+                  className="h-10 w-full rounded-md border border-input bg-card pl-9 pr-3 text-sm outline-none focus:border-primary"
+                />
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'todos' | LaminaStatus)}
+                className="h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              >
+                <option value="todos">Todos os status</option>
+                <option value="publicado">Publicadas</option>
+                <option value="rascunho">Rascunhos</option>
+              </select>
+
+              <select
+                value={categoriaFilter}
+                onChange={(e) => setCategoriaFilter(e.target.value)}
+                className="h-10 max-w-60 rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary"
+              >
+                <option value="todas">Todos os sistemas</option>
+                {categorias.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={openNewForm}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
+            >
+              <Plus className="size-4" />
+              Nova Lâmina
+            </button>
+          </div>
+
+          {/* Table */}
+          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+            {dataLoading ? (
+              <div className="flex items-center justify-center py-16 text-muted-foreground">
+                <Loader2 className="mr-2 size-5 animate-spin" /> Carregando lâminas...
+              </div>
+            ) : filteredLaminas.length === 0 ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                Nenhuma lâmina encontrada com os filtros atuais.
+              </p>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Nº</th>
+                    <th className="px-4 py-3">Lâmina</th>
+                    <th className="hidden px-4 py-3 md:table-cell">Sistema</th>
+                    <th className="hidden px-4 py-3 sm:table-cell">Status</th>
+                    <th className="px-4 py-3 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filteredLaminas.map((lamina) => (
+                    <tr key={lamina.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold">{lamina.numero_acervo || '—'}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="relative size-11 shrink-0 overflow-hidden rounded border border-border bg-muted">
+                            {lamina.imagem_principal_url ? (
+                              <Image src={lamina.imagem_principal_url} alt="" fill className="object-cover" />
+                            ) : (
+                              <span className="flex size-full items-center justify-center text-[10px] text-muted-foreground">
+                                Sem foto
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-foreground">{lamina.titulo}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {[lamina.orgao, lamina.coloracao].filter(Boolean).join(' • ')}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">
+                        {categoriaMap.get(lamina.categoria_id) ?? '—'}
+                      </td>
+                      <td className="hidden px-4 py-3 sm:table-cell">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            lamina.status === 'publicado'
+                              ? 'bg-secondary text-secondary-foreground'
+                              : 'bg-muted text-muted-foreground'
+                          }`}
+                        >
+                          {lamina.status === 'publicado' ? 'Publicado' : 'Rascunho'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(lamina)}
+                            className="rounded border border-border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+                          >
+                            {lamina.status === 'publicado' ? 'Ocultar' : 'Publicar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditForm(lamina)}
+                            className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+                          >
+                            <Pencil className="size-3.5" />
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(lamina)}
+                            aria-label={`Excluir ${lamina.titulo}`}
+                            className="inline-flex items-center rounded border border-border p-1.5 text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
