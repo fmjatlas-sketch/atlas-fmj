@@ -2,6 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, Microscope } from 'lucide-react'
 import { LaminaCard } from '@/components/lamina-card'
+import { HomeReviewSection } from '@/components/study-progress'
 import { getCategorias, getLaminasPublicadas } from '@/lib/data'
 
 export const dynamic = 'force-dynamic'
@@ -74,6 +75,8 @@ export default async function HomePage() {
           </div>
         )}
       </section>
+
+      <HomeReviewSection laminas={laminas} />
 
       <section aria-labelledby="sistemas" className="flex flex-col gap-4">
         <h2 id="sistemas" className="text-xl font-bold">
