@@ -2,23 +2,30 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import {
   ArrowLeft,
+  Bold,
   CheckCircle2,
   ExternalLink,
+  Eye,
   FileEdit,
   ImagePlus,
+  Italic,
+  List,
+  ListOrdered,
   Loader2,
   Lock,
   LogOut,
   Pencil,
   Plus,
   Search,
+  Tag,
   Trash2,
   Upload,
 } from 'lucide-react'
+import { FormattedText } from '@/components/didactic-panel'
 import { getSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase'
 import type { Categoria, LaminaStatus } from '@/lib/types'
 
@@ -68,6 +75,195 @@ const EMPTY_FORM: Omit<AdminLamina, 'id'> = {
   imagens: [],
 }
 
+const TEXT_COLORS = [
+  { key: 'verde', label: 'Verde FMJ', dot: 'bg-emerald-700' },
+  { key: 'vermelho', label: 'Vermelho', dot: 'bg-red-600' },
+  { key: 'azul', label: 'Azul', dot: 'bg-blue-600' },
+  { key: 'roxo', label: 'Roxo (basófilo)', dot: 'bg-purple-700' },
+  { key: 'rosa', label: 'Rosa (acidófilo)', dot: 'bg-pink-600' },
+  { key: 'laranja', label: 'Laranja', dot: 'bg-amber-600' },
+]
+
+function RichTextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  rows = 5,
+}: {
+  label: string
+  value: string
+  onChange: (next: string) => void
+  placeholder: string
+  rows?: number
+}) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [showPreview, setShowPreview] = useState(false)
+
+  const wrapSelection = (prefix: string, suffix: string, fallback: string) => {
+    const el = textareaRef.current
+    if (!el) return
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const selected = value.slice(start, end) || fallback
+    const next = value.slice(0, start) + prefix + selected + suffix + value.slice(end)
+    onChange(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start + prefix.length, start + prefix.length + selected.length)
+    })
+  }
+
+  const formatList = (ordered: boolean) => {
+    const el = textareaRef.current
+    if (!el) return
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1
+    const lineEndIdx = value.indexOf('\n', end)
+    const lineEnd = lineEndIdx === -1 ? value.length : lineEndIdx
+    const block = value.slice(lineStart, lineEnd)
+
+    let formatted: string
+    if (!block.trim()) {
+      formatted = ordered ? '1. Tópico' : '- Tópico'
+    } else {
+      let counter = 1
+      formatted = block
+        .split('\n')
+        .map((line) => {
+          const clean = line.trim().replace(/^([-•]|\d+\.)\s+/, '')
+          if (!clean) return line
+          return ordered ? `${counter++}. ${clean}` : `- ${clean}`
+        })
+        .join('\n')
+    }
+
+    const next = value.slice(0, lineStart) + formatted + value.slice(lineEnd)
+    onChange(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(lineStart, lineStart + formatted.length)
+    })
+  }
+
+  const toolBtn =
+    'inline-flex h-7 items-center justify-center rounded border border-transparent px-2 text-xs font-medium text-foreground transition-colors hover:border-border hover:bg-card'
+
+  return (
+    <div className="flex flex-col gap-1.5 md:col-span-2">
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-sm font-semibold">{label}</label>
+        <button
+          type="button"
+          onClick={() => setShowPreview((p) => !p)}
+          className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+            showPreview ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          }`}
+        >
+          <Eye className="size-3.5" />
+          {showPreview ? 'Ocultar prévia' : 'Ver prévia'}
+        </button>
+      </div>
+
+      <div className="overflow-hidden rounded-md border border-input bg-card focus-within:border-primary">
+        <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/50 px-2 py-1.5">
+          <button
+            type="button"
+            title="Negrito"
+            onClick={() => wrapSelection('**', '**', 'texto em negrito')}
+            className={toolBtn}
+          >
+            <Bold className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Itálico"
+            onClick={() => wrapSelection('*', '*', 'texto em itálico')}
+            className={toolBtn}
+          >
+            <Italic className="size-3.5" />
+          </button>
+
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+
+          <button type="button" title="Lista com tópicos" onClick={() => formatList(false)} className={toolBtn}>
+            <List className="size-3.5" />
+          </button>
+          <button type="button" title="Lista numerada" onClick={() => formatList(true)} className={toolBtn}>
+            <ListOrdered className="size-3.5" />
+          </button>
+
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+
+          <button
+            type="button"
+            title="Letra pequena"
+            onClick={() => wrapSelection('[tam=pequeno]', '[/tam]', 'texto menor')}
+            className={toolBtn}
+          >
+            A−
+          </button>
+          <button
+            type="button"
+            title="Letra grande"
+            onClick={() => wrapSelection('[tam=grande]', '[/tam]', 'texto grande')}
+            className={toolBtn}
+          >
+            A+
+          </button>
+          <button
+            type="button"
+            title="Subtítulo / letra maior"
+            onClick={() => wrapSelection('[tam=maior]', '[/tam]', 'Subtítulo')}
+            className={`${toolBtn} font-bold`}
+          >
+            A++
+          </button>
+
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+
+          <div className="flex items-center gap-1 px-1" role="group" aria-label="Cor do texto">
+            {TEXT_COLORS.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                title={`Cor: ${c.label}`}
+                onClick={() => wrapSelection(`[cor=${c.key}]`, '[/cor]', 'texto colorido')}
+                className="flex size-6 items-center justify-center rounded hover:bg-card"
+              >
+                <span className={`size-3.5 rounded-full ${c.dot} ring-1 ring-black/15`} />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <textarea
+          ref={textareaRef}
+          rows={rows}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full resize-y bg-card p-3 text-sm outline-none"
+        />
+      </div>
+
+      {showPreview && (
+        <div className="rounded-md border border-dashed border-primary/40 bg-muted/30 p-4 text-sm">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Pré-visualização no site
+          </p>
+          {value.trim() ? (
+            <FormattedText text={value} />
+          ) : (
+            <p className="text-xs italic text-muted-foreground">Digite algo acima para visualizar.</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function sanitizeFileName(name: string) {
   return name
     .normalize('NFD')
@@ -100,6 +296,7 @@ export function AdminDashboard() {
   const [form, setForm] = useState<Omit<AdminLamina, 'id'>>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [uploadingMain, setUploadingMain] = useState(false)
+  const [uploadingMarked, setUploadingMarked] = useState(false)
   const [uploadingExtra, setUploadingExtra] = useState(false)
 
   const loadData = useCallback(async () => {
@@ -264,6 +461,40 @@ export function AdminDashboard() {
     }
   }
 
+  const handleMarkedImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setUploadingMarked(true)
+    setFeedback(null)
+    try {
+      const prefix = sanitizeFileName(form.numero_acervo || form.titulo || 'marcada')
+      const url = await uploadToStorage(file, `${prefix}/setas`)
+      setForm((prev) => {
+        const existingIdx = prev.imagens.findIndex((img) => img.com_marcacao)
+        const nextItem: AdminImageItem = {
+          url,
+          legenda: 'Imagem com setas/marcações',
+          aumento: prev.aumento || '4x',
+          com_marcacao: true,
+          ordem: 1,
+        }
+        if (existingIdx !== -1) {
+          const next = [...prev.imagens]
+          next[existingIdx] = { ...next[existingIdx], url }
+          return { ...prev, imagens: next }
+        }
+        return { ...prev, imagens: [nextItem, ...prev.imagens] }
+      })
+      setFeedback({ type: 'success', message: 'Imagem com setas/marcações enviada com sucesso!' })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar imagem com setas.'
+      setFeedback({ type: 'error', message: `Falha no upload: ${msg}` })
+    } finally {
+      setUploadingMarked(false)
+      event.target.value = ''
+    }
+  }
+
   const handleExtraImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
     if (files.length === 0) return
@@ -361,7 +592,7 @@ export function AdminDashboard() {
 
       if (!laminaId) throw new Error('ID da lâmina não retornado.')
 
-      // Sync complementary images
+      // Sync complementary & marked images
       const { error: delImgErr } = await supabase.from('laminas_imagens').delete().eq('lamina_id', laminaId)
       if (delImgErr) throw delImgErr
 
@@ -497,6 +728,9 @@ export function AdminDashboard() {
 
   const totalPublicadas = laminas.filter((l) => l.status === 'publicado').length
   const totalRascunhos = laminas.filter((l) => l.status === 'rascunho').length
+
+  const markedImageIndex = form.imagens.findIndex((img) => img.com_marcacao)
+  const markedImage = markedImageIndex !== -1 ? form.imagens[markedImageIndex] : null
 
   if (!isSupabaseConfigured) {
     return (
@@ -756,46 +990,40 @@ export function AdminDashboard() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5 md:col-span-2">
-              <label className="text-sm font-semibold">Descrição Didática</label>
-              <textarea
-                rows={4}
-                value={form.descricao_didatica}
-                onChange={(e) => setForm({ ...form, descricao_didatica: e.target.value })}
-                placeholder="Descreva a organização geral do tecido e o que o estudante deve observar..."
-                className="rounded-md border border-input bg-card p-3 text-sm outline-none focus:border-primary"
-              />
-            </div>
+            <RichTextField
+              label="Descrição Didática"
+              value={form.descricao_didatica}
+              onChange={(descricao_didatica) => setForm({ ...form, descricao_didatica })}
+              placeholder="Descreva a organização geral do tecido e o que o estudante deve observar..."
+              rows={6}
+            />
 
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 md:col-span-2">
               <label className="text-sm font-semibold">Estruturas Observáveis (uma por linha)</label>
               <textarea
                 rows={5}
                 value={form.estruturas_observaveis}
                 onChange={(e) => setForm({ ...form, estruturas_observaveis: e.target.value })}
-               placeholder="Vilosidades intestinais (uma por linha)"
+                placeholder="Vilosidades intestinais (uma por linha)"
                 className="rounded-md border border-input bg-card p-3 text-sm outline-none focus:border-primary"
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold">Achados Principais</label>
-              <textarea
-                rows={5}
-                value={form.achados_principais}
-                onChange={(e) => setForm({ ...form, achados_principais: e.target.value })}
-                placeholder="Destaque a característica mais marcante para identificar esta lâmina na prova prática..."
-                className="rounded-md border border-input bg-card p-3 text-sm outline-none focus:border-primary"
-              />
-            </div>
+            <RichTextField
+              label="Achados Principais"
+              value={form.achados_principais}
+              onChange={(achados_principais) => setForm({ ...form, achados_principais })}
+              placeholder="Destaque a característica mais marcante para identificar esta lâmina na prova prática..."
+              rows={5}
+            />
 
             {/* Main Image Upload */}
             <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4 md:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">Imagem Principal da Lâmina</h3>
+                  <h3 className="text-sm font-semibold">Imagem Principal da Lâmina (sem setas)</h3>
                   <p className="text-xs text-muted-foreground">
-                    Envie a foto direto do computador (JPG, PNG ou WebP). Ela será salva no Supabase Storage.
+                    Envie a foto limpa da lâmina (JPG, PNG ou WebP). Ela será exibida primeiro no visualizador.
                   </p>
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
@@ -818,7 +1046,7 @@ export function AdminDashboard() {
                       src={form.imagem_principal_url}
                       alt="Prévia da imagem principal"
                       fill
-                      className="object-cover"
+                      className="object-contain"
                     />
                   </div>
                   <div className="flex flex-1 flex-col gap-2">
@@ -840,13 +1068,78 @@ export function AdminDashboard() {
               )}
             </div>
 
+            {/* Marked Image Upload (with arrows) */}
+            <div className="flex flex-col gap-3 rounded-lg border border-primary/30 bg-secondary/30 p-4 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <Tag className="size-4" />
+                    Imagem com Setas / Marcações (opcional)
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Ao enviar esta foto, o botão &ldquo;Exibir Setas/Marcações&rdquo; no visualizador é ativado automaticamente.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-primary bg-card px-3 py-2 text-sm font-semibold text-primary hover:bg-secondary">
+                  {uploadingMarked ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                  {uploadingMarked
+                    ? 'Enviando...'
+                    : markedImage
+                      ? 'Trocar imagem com setas'
+                      : 'Enviar imagem com setas'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleMarkedImageUpload}
+                    disabled={uploadingMarked}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {markedImage && (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <div className="relative aspect-[4/3] w-48 overflow-hidden rounded-md border border-border bg-card">
+                    <Image
+                      src={markedImage.url}
+                      alt="Prévia da imagem com setas"
+                      fill
+                      className="object-contain"
+                    />
+                  </div>
+                  <div className="flex flex-1 flex-col gap-2">
+                    <input
+                      type="text"
+                      value={markedImage.legenda}
+                      onChange={(e) => {
+                        const next = [...form.imagens]
+                        next[markedImageIndex] = { ...next[markedImageIndex], legenda: e.target.value }
+                        setForm({ ...form, imagens: next })
+                      }}
+                      placeholder="Legenda (ex: Imagem com setas/marcações)"
+                      className="h-9 rounded-md border border-input bg-card px-2.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({ ...form, imagens: form.imagens.filter((_, i) => i !== markedImageIndex) })
+                      }
+                      className="w-fit text-xs font-medium text-destructive hover:underline"
+                    >
+                      Remover imagem com setas
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Complementary Images */}
             <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4 md:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">Imagens Complementares (outros aumentos ou com setas)</h3>
+                  <h3 className="text-sm font-semibold">Outras Imagens Complementares (10x, 40x, 100x)</h3>
                   <p className="text-xs text-muted-foreground">
-                    Adicione fotos em 10x, 40x, 100x ou versões com setas/marcações didáticas.
+                    Adicione fotos em outros aumentos ou cortes extras da mesma lâmina.
                   </p>
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-primary bg-card px-3 py-2 text-sm font-semibold text-primary hover:bg-secondary">
@@ -863,63 +1156,66 @@ export function AdminDashboard() {
                 </label>
               </div>
 
-              {form.imagens.length > 0 && (
+              {form.imagens.some((_, i) => i !== markedImageIndex) && (
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {form.imagens.map((img, idx) => (
-                    <div key={`${img.url}-${idx}`} className="flex gap-3 rounded-md border border-border bg-card p-3">
-                      <div className="relative aspect-[4/3] w-28 shrink-0 overflow-hidden rounded bg-muted">
-                        <Image src={img.url} alt="" fill className="object-cover" />
-                      </div>
-                      <div className="flex flex-1 flex-col gap-2">
-                        <input
-                          type="text"
-                          value={img.legenda}
-                          onChange={(e) => {
-                            const next = [...form.imagens]
-                            next[idx] = { ...next[idx], legenda: e.target.value }
-                            setForm({ ...form, imagens: next })
-                          }}
-                          placeholder="Legenda (ex: Detalhe 40x com setas)"
-                          className="h-8 rounded border border-input px-2 text-xs"
-                        />
-                        <div className="flex items-center gap-2">
+                  {form.imagens.map((img, idx) => {
+                    if (idx === markedImageIndex) return null
+                    return (
+                      <div key={`${img.url}-${idx}`} className="flex gap-3 rounded-md border border-border bg-card p-3">
+                        <div className="relative aspect-[4/3] w-28 shrink-0 overflow-hidden rounded bg-muted">
+                          <Image src={img.url} alt="" fill className="object-cover" />
+                        </div>
+                        <div className="flex flex-1 flex-col gap-2">
                           <input
                             type="text"
-                            value={img.aumento}
+                            value={img.legenda}
                             onChange={(e) => {
                               const next = [...form.imagens]
-                              next[idx] = { ...next[idx], aumento: e.target.value }
+                              next[idx] = { ...next[idx], legenda: e.target.value }
                               setForm({ ...form, imagens: next })
                             }}
-                            placeholder="Aumento (40x)"
-                            className="h-8 w-24 rounded border border-input px-2 text-xs"
+                            placeholder="Legenda (ex: Detalhe 40x)"
+                            className="h-8 rounded border border-input px-2 text-xs"
                           />
-                          <label className="flex items-center gap-1.5 text-xs">
+                          <div className="flex items-center gap-2">
                             <input
-                              type="checkbox"
-                              checked={img.com_marcacao}
+                              type="text"
+                              value={img.aumento}
                               onChange={(e) => {
                                 const next = [...form.imagens]
-                                next[idx] = { ...next[idx], com_marcacao: e.target.checked }
+                                next[idx] = { ...next[idx], aumento: e.target.value }
                                 setForm({ ...form, imagens: next })
                               }}
-                              className="accent-primary"
+                              placeholder="Aumento (40x)"
+                              className="h-8 w-24 rounded border border-input px-2 text-xs"
                             />
-                            Com setas
-                          </label>
+                            <label className="flex items-center gap-1.5 text-xs">
+                              <input
+                                type="checkbox"
+                                checked={img.com_marcacao}
+                                onChange={(e) => {
+                                  const next = [...form.imagens]
+                                  next[idx] = { ...next[idx], com_marcacao: e.target.checked }
+                                  setForm({ ...form, imagens: next })
+                                }}
+                                className="accent-primary"
+                              />
+                              Com setas
+                            </label>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm({ ...form, imagens: form.imagens.filter((_, i) => i !== idx) })
+                            }
+                            className="w-fit text-xs text-destructive hover:underline"
+                          >
+                            Remover
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setForm({ ...form, imagens: form.imagens.filter((_, i) => i !== idx) })
-                          }
-                          className="w-fit text-xs text-destructive hover:underline"
-                        >
-                          Remover
-                        </button>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
