@@ -1,6 +1,6 @@
 import { categorias as seedCategorias, laminas as seedLaminas, laminasImagens as seedImagens, laminasTags as seedLaminasTags, tags as seedTags } from './seed'
 import { createSupabaseServerClient, isSupabaseConfigured } from './supabase'
-import type { Categoria, Lamina, LaminaComRelacoes, LaminaImagem, Tag } from './types'
+import type { Categoria, Lamina, LaminaComRelacoes, LaminaImagem, LaminaMarcacao, Tag } from './types'
 
 const FALLBACK_CATEGORIA: Categoria = {
   id: 'sem-categoria',
@@ -20,6 +20,21 @@ export function parseEstruturas(value: unknown): string[] {
       .filter(Boolean)
   }
   return []
+}
+
+export function parseMarcacoes(value: unknown): LaminaMarcacao[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item, idx) => ({
+      id: String(item.id ?? `m-${idx}`),
+      estrutura: String(item.estrutura ?? '').trim(),
+      imagem_url: String(item.imagem_url ?? '').trim(),
+      x: Number(item.x ?? 50),
+      y: Number(item.y ?? 50),
+      zoom: Number(item.zoom ?? 2.5),
+    }))
+    .filter((m) => Boolean(m.estrutura) && Boolean(m.imagem_url))
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,6 +75,7 @@ function mapSupabaseLamina(row: any): LaminaComRelacoes {
     estruturas_observaveis: parseEstruturas(row.estruturas_observaveis),
     achados_principais: row.achados_principais ?? '',
     imagem_principal_url: row.imagem_principal_url ?? '',
+    marcacoes: parseMarcacoes(row.marcacoes),
     status: row.status === 'publicado' ? 'publicado' : 'rascunho',
     categoria,
     tags,
@@ -80,6 +96,7 @@ function seedWithRelations(lamina: Lamina): LaminaComRelacoes {
   const tagIds = seedLaminasTags.filter((lt) => lt.lamina_id === lamina.id).map((lt) => lt.tag_id)
   return {
     ...lamina,
+    marcacoes: parseMarcacoes((lamina as { marcacoes?: unknown }).marcacoes),
     categoria,
     tags: seedTags.filter((t) => tagIds.includes(t.id)),
     imagens: seedImagens.filter((i) => i.lamina_id === lamina.id).sort((a, b) => a.ordem - b.ordem),
