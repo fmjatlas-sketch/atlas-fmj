@@ -296,9 +296,8 @@ export function SimuladoClient({
           </div>
 
           <div className="flex flex-col gap-2">
-            <label htmlFor="simulado-caracteristicas" className="text-sm font-semibold">
-              5 características que você vê na lâmina{' '}
-              <span className="font-normal text-muted-foreground">(opcional — pode escrever mais ou menos)</span>
+           <label htmlFor="simulado-caracteristicas" className="text-sm font-semibold">
+              5 características que você vê na lâmina
             </label>
             <textarea
               id="simulado-caracteristicas"
