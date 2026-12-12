@@ -1,6 +1,9 @@
+'use client'
+
+import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Lock, Search } from 'lucide-react'
+import { Lock, Menu, Search, X } from 'lucide-react'
 
 const navLinks = [
   { href: '/', label: 'Início' },
@@ -9,6 +12,8 @@ const navLinks = [
 ]
 
 export function SiteHeader({ defaultQuery = '' }: { defaultQuery?: string }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+
   return (
     <header className="border-b-4 border-primary bg-card">
       <div className="mx-auto flex max-w-screen-2xl flex-col gap-4 px-4 py-4 lg:flex-row lg:items-center lg:gap-8 lg:px-8">
@@ -30,13 +35,25 @@ export function SiteHeader({ defaultQuery = '' }: { defaultQuery?: string }) {
               <span className="text-sm text-muted-foreground">Banco de Lâminas Histológicas — Ensino e Pesquisa</span>
             </span>
           </Link>
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground lg:hidden"
-          >
-            <Lock className="size-4" aria-hidden="true" />
-            <span className="sr-only sm:not-sr-only">Admin</span>
-          </Link>
+
+          <div className="flex items-center gap-2 lg:hidden">
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
+            >
+              <Lock className="size-4" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">Admin</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+              className="inline-flex items-center justify-center rounded-md border border-input bg-card p-2 text-foreground transition-colors hover:bg-muted"
+            >
+              {menuOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
+            </button>
+          </div>
         </div>
 
         <form action="/busca" role="search" className="relative flex-1 lg:max-w-xl">
@@ -56,6 +73,21 @@ export function SiteHeader({ defaultQuery = '' }: { defaultQuery?: string }) {
             className="h-11 w-full rounded-md border border-input bg-card pl-10 pr-4 text-base outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
           />
         </form>
+
+        {menuOpen && (
+          <nav aria-label="Menu mobile" className="flex flex-col gap-1 border-t border-border pt-3 lg:hidden">
+            {navLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setMenuOpen(false)}
+                className="rounded-md px-3 py-2.5 text-base font-medium text-foreground transition-colors hover:bg-muted hover:text-primary"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         <nav aria-label="Principal" className="hidden items-center gap-6 lg:flex">
           {navLinks.map((link) => (
