@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import { X } from 'lucide-react'
 import { Breadcrumb } from '@/components/breadcrumb'
 import { LaminaCard } from '@/components/lamina-card'
+import { SistemaProgressBar } from '@/components/study-progress'
 import { getCategoriaBySlug, getLaminasPublicadasByCategoria, groupByOrgao } from '@/lib/data'
 import { cn } from '@/lib/utils'
 
@@ -44,6 +45,8 @@ export default async function SistemaPage({ params, searchParams }: Props) {
           {groupByOrgao(laminas).length} {groupByOrgao(laminas).length === 1 ? 'órgão' : 'órgãos'}
         </p>
       </header>
+
+      <SistemaProgressBar laminaIds={laminas.map((l) => l.id)} />
 
       {allTags.length > 0 && (
         <div className="flex flex-col gap-2">
