@@ -1,5 +1,3 @@
-import Link from 'next/link'
-import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
 import { SidebarNav } from '@/components/sidebar-nav'
 import { getCategorias } from '@/lib/data'
@@ -21,7 +19,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </aside>
         <div className="flex min-w-0 flex-1 flex-col px-4 py-6 lg:px-8">
           <main className="flex-1">{children}</main>
-          <SiteFooter />
+          <footer className="mt-10 border-t border-border pt-6 text-center text-sm leading-relaxed text-muted-foreground">
+            Faculdade de Medicina de Jundiaí • Projeto de Iniciação Científica (PIBITI-FMJ-CNPq) • 2026/2027
+          </footer>
         </div>
       </div>
     </div>
