@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { SiteHeader } from '@/components/site-header'
 import { SidebarNav } from '@/components/sidebar-nav'
 import { getCategorias } from '@/lib/data'
@@ -19,8 +20,14 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </aside>
         <div className="flex min-w-0 flex-1 flex-col px-4 py-6 lg:px-8">
           <main className="flex-1">{children}</main>
-          <footer className="mt-10 border-t border-border pt-6 text-center text-sm leading-relaxed text-muted-foreground">
-            Faculdade de Medicina de Jundiaí • Projeto de Iniciação Científica (PIBITI-FMJ-CNPq) • 2026/2027
+          <footer className="mt-10 flex flex-col items-center gap-2 border-t border-border pt-6 text-center text-sm leading-relaxed text-muted-foreground">
+            <p>Faculdade de Medicina de Jundiaí • Projeto de Iniciação Científica (PIBITI-FMJ-CNPq) • 2026/2027</p>
+            <Link
+              href="/admin"
+              className="text-xs text-muted-foreground/70 transition-colors hover:text-primary hover:underline"
+            >
+              Acesso Administrativo
+            </Link>
           </footer>
         </div>
       </div>
