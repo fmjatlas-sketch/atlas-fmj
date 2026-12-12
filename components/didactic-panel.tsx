@@ -1,10 +1,13 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, MapPin } from 'lucide-react'
+import { Check, Eye, EyeOff, MapPin } from 'lucide-react'
+import { Breadcrumb } from '@/components/breadcrumb'
 import { SlideViewer } from '@/components/slide-viewer'
 import type { LaminaComRelacoes, LaminaMarcacao } from '@/lib/types'
+
+const REVIEW_STORAGE_KEY = 'atlas-fmj-review-mode'
 
 const COLOR_CLASSES: Record<string, string> = {
   verde: 'text-emerald-700',
@@ -138,10 +141,14 @@ export function DidacticPanel({
   lamina,
   activeMarcacaoId,
   onSelectMarcacao,
+  reviewMode = false,
+  onReveal,
 }: {
   lamina: LaminaComRelacoes
   activeMarcacaoId?: string | null
   onSelectMarcacao?: (marcacao: LaminaMarcacao) => void
+  reviewMode?: boolean
+  onReveal?: () => void
 }) {
   const ficha = [
     { label: 'Coloração', value: lamina.coloracao },
@@ -163,123 +170,171 @@ export function DidacticPanel({
   const hasInteractive = marcacoes.length > 0
 
   return (
-    <aside aria-labelledby="conteudo-didatico" className="flex flex-col gap-6 rounded-lg border border-border bg-card p-6">
-      <h2 id="conteudo-didatico" className="border-b border-border pb-3 text-lg font-bold uppercase tracking-wide text-primary">
-        Conteúdo Didático
-      </h2>
+    <aside
+      aria-labelledby="conteudo-didatico"
+      className="relative flex flex-col gap-6 overflow-hidden rounded-lg border border-border bg-card p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+        <h2 id="conteudo-didatico" className="text-lg font-bold uppercase tracking-wide text-primary">
+          Conteúdo Didático
+        </h2>
+        {reviewMode && onReveal && (
+          <button
+            type="button"
+            onClick={onReveal}
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            <Eye className="size-3.5" aria-hidden="true" />
+            Revelar conteúdo
+          </button>
+        )}
+      </div>
 
-      {lamina.descricao_didatica && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-lg font-semibold">Descrição Didática</h3>
-          <FormattedText text={lamina.descricao_didatica} />
-        </section>
-      )}
+      <div
+        aria-hidden={reviewMode}
+        className={
+          reviewMode
+            ? 'pointer-events-none select-none blur-md transition-[filter] duration-300'
+            : 'flex flex-col gap-6 transition-[filter] duration-300'
+        }
+      >
+        <div className="flex flex-col gap-6">
+          {lamina.descricao_didatica && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-lg font-semibold">Descrição Didática</h3>
+              <FormattedText text={lamina.descricao_didatica} />
+            </section>
+          )}
 
-      {(lamina.estruturas_observaveis.length > 0 || extraMarcacoes.length > 0) && (
-        <section className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-lg font-semibold">Estruturas Observáveis</h3>
-            {hasInteractive && (
-              <span className="text-xs text-muted-foreground">
-                Clique nos itens com pino para localizar na lâmina
-              </span>
-            )}
-          </div>
-          <ul className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
-            {lamina.estruturas_observaveis.map((estrutura) => {
-              const marcacao = findMarcacao(estrutura)
-              const isSelected = Boolean(marcacao && activeMarcacaoId === marcacao.id)
-
-              if (marcacao && onSelectMarcacao) {
-                return (
-                  <li key={estrutura}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectMarcacao(marcacao)}
-                      className={`group flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left leading-relaxed transition-colors ${
-                        isSelected
-                          ? 'border-primary bg-secondary text-secondary-foreground'
-                          : 'border-border/70 bg-muted/30 hover:border-primary hover:bg-secondary/50'
-                      }`}
-                    >
-                      <MapPin className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
-                      <span className="flex-1 font-medium">{estrutura}</span>
-                      <span className="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
-                        Ver na foto
-                      </span>
-                    </button>
-                  </li>
-                )
-              }
-
-              return (
-                <li key={estrutura} className="flex items-start gap-2 px-1 py-1 leading-relaxed">
-                  <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
-                  {estrutura}
-                </li>
-              )
-            })}
-
-            {extraMarcacoes.map((marcacao) => {
-              const isSelected = activeMarcacaoId === marcacao.id
-              return (
-                <li key={marcacao.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectMarcacao?.(marcacao)}
-                    className={`group flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left leading-relaxed transition-colors ${
-                      isSelected
-                        ? 'border-primary bg-secondary text-secondary-foreground'
-                        : 'border-border/70 bg-muted/30 hover:border-primary hover:bg-secondary/50'
-                    }`}
-                  >
-                    <MapPin className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="flex-1 font-medium">{marcacao.estrutura}</span>
-                    <span className="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
-                      Ver na foto
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-
-      {lamina.achados_principais && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-lg font-semibold">Achados Principais</h3>
-          <FormattedText text={lamina.achados_principais} />
-        </section>
-      )}
-
-      {ficha.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-lg font-semibold">Ficha Técnica</h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md bg-muted p-4 text-sm sm:max-w-xl">
-            {ficha.map((item) => (
-              <div key={item.label} className="contents">
-                <dt className="text-muted-foreground">{item.label}</dt>
-                <dd className="font-medium">{item.value}</dd>
+          {(lamina.estruturas_observaveis.length > 0 || extraMarcacoes.length > 0) && (
+            <section className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-lg font-semibold">Estruturas Observáveis</h3>
+                {hasInteractive && (
+                  <span className="text-xs text-muted-foreground">
+                    Clique nos itens com pino para localizar na lâmina
+                  </span>
+                )}
               </div>
-            ))}
-          </dl>
-        </section>
-      )}
+              <ul className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
+                {lamina.estruturas_observaveis.map((estrutura) => {
+                  const marcacao = findMarcacao(estrutura)
+                  const isSelected = Boolean(marcacao && activeMarcacaoId === marcacao.id)
 
-      {lamina.tags.length > 0 && (
-        <ul className="flex flex-wrap gap-2 border-t border-border pt-4" aria-label="Tags">
-          {lamina.tags.map((tag) => (
-            <li key={tag.id}>
-              <Link
-                href={`/busca?q=${encodeURIComponent(tag.nome)}`}
-                className="rounded-full bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
-              >
-                #{tag.nome}
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  if (marcacao && onSelectMarcacao) {
+                    return (
+                      <li key={estrutura}>
+                        <button
+                          type="button"
+                          onClick={() => onSelectMarcacao(marcacao)}
+                          className={`group flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left leading-relaxed transition-colors ${
+                            isSelected
+                              ? 'border-primary bg-secondary text-secondary-foreground'
+                              : 'border-border/70 bg-muted/30 hover:border-primary hover:bg-secondary/50'
+                          }`}
+                        >
+                          <MapPin className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
+                          <span className="flex-1 font-medium">{estrutura}</span>
+                          <span className="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                            Ver na foto
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  }
+
+                  return (
+                    <li key={estrutura} className="flex items-start gap-2 px-1 py-1 leading-relaxed">
+                      <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
+                      {estrutura}
+                    </li>
+                  )
+                })}
+
+                {extraMarcacoes.map((marcacao) => {
+                  const isSelected = activeMarcacaoId === marcacao.id
+                  return (
+                    <li key={marcacao.id}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectMarcacao?.(marcacao)}
+                        className={`group flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left leading-relaxed transition-colors ${
+                          isSelected
+                            ? 'border-primary bg-secondary text-secondary-foreground'
+                            : 'border-border/70 bg-muted/30 hover:border-primary hover:bg-secondary/50'
+                        }`}
+                      >
+                        <MapPin className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
+                        <span className="flex-1 font-medium">{marcacao.estrutura}</span>
+                        <span className="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                          Ver na foto
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )}
+
+          {lamina.achados_principais && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-lg font-semibold">Achados Principais</h3>
+              <FormattedText text={lamina.achados_principais} />
+            </section>
+          )}
+
+          {ficha.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-lg font-semibold">Ficha Técnica</h3>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md bg-muted p-4 text-sm sm:max-w-xl">
+                {ficha.map((item) => (
+                  <div key={item.label} className="contents">
+                    <dt className="text-muted-foreground">{item.label}</dt>
+                    <dd className="font-medium">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
+          {lamina.tags.length > 0 && (
+            <ul className="flex flex-wrap gap-2 border-t border-border pt-4" aria-label="Tags">
+              {lamina.tags.map((tag) => (
+                <li key={tag.id}>
+                  <Link
+                    href={`/busca?q=${encodeURIComponent(tag.nome)}`}
+                    className="rounded-full bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
+                  >
+                    #{tag.nome}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {reviewMode && onReveal && (
+        <div className="absolute inset-x-0 bottom-0 top-16 flex items-center justify-center bg-background/40 p-6">
+          <div className="flex max-w-md flex-col items-center gap-3 rounded-lg border border-border bg-card/95 p-6 text-center shadow-lg backdrop-blur-sm">
+            <span className="flex size-11 items-center justify-center rounded-full bg-secondary text-primary">
+              <EyeOff className="size-5" aria-hidden="true" />
+            </span>
+            <p className="text-base font-semibold">Modo Revisão ativo</p>
+            <p className="text-sm text-muted-foreground">
+              Tente identificar o órgão, a coloração e as principais estruturas na imagem antes de conferir a resposta.
+            </p>
+            <button
+              type="button"
+              onClick={onReveal}
+              className="mt-1 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <Eye className="size-4" aria-hidden="true" />
+              Revelar Conteúdo Didático
+            </button>
+          </div>
+        </div>
       )}
     </aside>
   )
@@ -288,6 +343,29 @@ export function DidacticPanel({
 export function LaminaInteractive({ lamina }: { lamina: LaminaComRelacoes }) {
   const [focusedMarcacao, setFocusedMarcacao] = useState<LaminaMarcacao | null>(null)
   const [focusTrigger, setFocusTrigger] = useState(0)
+  const [reviewMode, setReviewMode] = useState(false)
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(REVIEW_STORAGE_KEY) === '1') {
+        setReviewMode(true)
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const toggleReviewMode = () => {
+    setReviewMode((prev) => {
+      const next = !prev
+      try {
+        sessionStorage.setItem(REVIEW_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   const handleSelect = (marcacao: LaminaMarcacao) => {
     setFocusedMarcacao(marcacao)
@@ -296,6 +374,62 @@ export function LaminaInteractive({ lamina }: { lamina: LaminaComRelacoes }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <Breadcrumb
+        items={[
+          { label: 'Início', href: '/' },
+          { label: lamina.categoria.nome, href: `/sistema/${lamina.categoria.slug}` },
+          { label: reviewMode ? 'Modo Revisão' : lamina.orgao },
+        ]}
+      />
+
+      <header className="flex flex-col gap-3 rounded-lg border border-border bg-card px-6 py-5 xl:flex-row xl:items-center xl:justify-between">
+        {reviewMode ? (
+          <div className="flex flex-col gap-1">
+            <h1 className="text-balance text-2xl font-bold text-primary md:text-3xl">
+              Qual é esta lâmina?
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Modo Revisão ativo — título, órgão e texto estão ocultos para teste.
+            </p>
+          </div>
+        ) : (
+          <h1 className="text-balance text-2xl font-bold md:text-3xl">
+            {lamina.numero_acervo ? `Lâmina ${lamina.numero_acervo} — ` : ''}
+            {lamina.titulo}
+          </h1>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {!reviewMode && (
+            <ul className="flex flex-wrap gap-2">
+              {lamina.coloracao && (
+                <li className="rounded-full bg-stain px-3 py-1 text-stain-foreground">Coloração: {lamina.coloracao}</li>
+              )}
+              {lamina.numero_acervo && (
+                <li className="rounded-full bg-muted px-3 py-1">Amostra: {lamina.numero_acervo}</li>
+              )}
+              {lamina.orgao && (
+                <li className="rounded-full bg-secondary px-3 py-1 text-secondary-foreground">Órgão: {lamina.orgao}</li>
+              )}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleReviewMode}
+            aria-pressed={reviewMode}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 font-semibold transition-colors ${
+              reviewMode
+                ? 'border-primary bg-primary text-primary-foreground hover:opacity-90'
+                : 'border-primary/40 bg-card text-primary hover:bg-secondary'
+            }`}
+          >
+            {reviewMode ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
+            {reviewMode ? 'Revelar resposta' : 'Modo Revisão'}
+          </button>
+        </div>
+      </header>
+
       <SlideViewer
         titulo={lamina.titulo}
         principal={{
@@ -309,11 +443,16 @@ export function LaminaInteractive({ lamina }: { lamina: LaminaComRelacoes }) {
         focusedMarcacao={focusedMarcacao}
         focusTrigger={focusTrigger}
         onSelectMarcacao={setFocusedMarcacao}
+        reviewMode={reviewMode}
+        onToggleReviewMode={toggleReviewMode}
       />
+
       <DidacticPanel
         lamina={lamina}
         activeMarcacaoId={focusedMarcacao?.id ?? null}
         onSelectMarcacao={handleSelect}
+        reviewMode={reviewMode}
+        onReveal={toggleReviewMode}
       />
     </div>
   )
