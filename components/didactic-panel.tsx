@@ -2,12 +2,19 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Eye, EyeOff, MapPin } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, MapPin } from 'lucide-react'
 import { Breadcrumb } from '@/components/breadcrumb'
 import { SlideViewer } from '@/components/slide-viewer'
+import { StudyActions } from '@/components/study-progress'
 import type { LaminaComRelacoes, LaminaMarcacao } from '@/lib/types'
 
 const REVIEW_STORAGE_KEY = 'atlas-fmj-review-mode'
+
+export type LaminaNavItem = {
+  id: string
+  titulo: string
+  numero_acervo: string
+}
 
 const COLOR_CLASSES: Record<string, string> = {
   verde: 'text-emerald-700',
@@ -340,7 +347,15 @@ export function DidacticPanel({
   )
 }
 
-export function LaminaInteractive({ lamina }: { lamina: LaminaComRelacoes }) {
+export function LaminaInteractive({
+  lamina,
+  prevLamina = null,
+  nextLamina = null,
+}: {
+  lamina: LaminaComRelacoes
+  prevLamina?: LaminaNavItem | null
+  nextLamina?: LaminaNavItem | null
+}) {
   const [focusedMarcacao, setFocusedMarcacao] = useState<LaminaMarcacao | null>(null)
   const [focusTrigger, setFocusTrigger] = useState(0)
   const [reviewMode, setReviewMode] = useState(false)
@@ -382,51 +397,57 @@ export function LaminaInteractive({ lamina }: { lamina: LaminaComRelacoes }) {
         ]}
       />
 
-      <header className="flex flex-col gap-3 rounded-lg border border-border bg-card px-6 py-5 xl:flex-row xl:items-center xl:justify-between">
-        {reviewMode ? (
-          <div className="flex flex-col gap-1">
-            <h1 className="text-balance text-2xl font-bold text-primary md:text-3xl">
-              Qual é esta lâmina?
+      <header className="flex flex-col gap-4 rounded-lg border border-border bg-card px-6 py-5">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          {reviewMode ? (
+            <div className="flex flex-col gap-1">
+              <h1 className="text-balance text-2xl font-bold text-primary md:text-3xl">
+                Qual é esta lâmina?
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Modo Revisão ativo — título, órgão e texto estão ocultos para teste.
+              </p>
+            </div>
+          ) : (
+            <h1 className="text-balance text-2xl font-bold md:text-3xl">
+              {lamina.numero_acervo ? `Lâmina ${lamina.numero_acervo} — ` : ''}
+              {lamina.titulo}
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Modo Revisão ativo — título, órgão e texto estão ocultos para teste.
-            </p>
-          </div>
-        ) : (
-          <h1 className="text-balance text-2xl font-bold md:text-3xl">
-            {lamina.numero_acervo ? `Lâmina ${lamina.numero_acervo} — ` : ''}
-            {lamina.titulo}
-          </h1>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {!reviewMode && (
-            <ul className="flex flex-wrap gap-2">
-              {lamina.coloracao && (
-                <li className="rounded-full bg-stain px-3 py-1 text-stain-foreground">Coloração: {lamina.coloracao}</li>
-              )}
-              {lamina.numero_acervo && (
-                <li className="rounded-full bg-muted px-3 py-1">Amostra: {lamina.numero_acervo}</li>
-              )}
-              {lamina.orgao && (
-                <li className="rounded-full bg-secondary px-3 py-1 text-secondary-foreground">Órgão: {lamina.orgao}</li>
-              )}
-            </ul>
           )}
 
-          <button
-            type="button"
-            onClick={toggleReviewMode}
-            aria-pressed={reviewMode}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 font-semibold transition-colors ${
-              reviewMode
-                ? 'border-primary bg-primary text-primary-foreground hover:opacity-90'
-                : 'border-primary/40 bg-card text-primary hover:bg-secondary'
-            }`}
-          >
-            {reviewMode ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
-            {reviewMode ? 'Revelar resposta' : 'Modo Revisão'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {!reviewMode && (
+              <ul className="flex flex-wrap gap-2">
+                {lamina.coloracao && (
+                  <li className="rounded-full bg-stain px-3 py-1 text-stain-foreground">Coloração: {lamina.coloracao}</li>
+                )}
+                {lamina.numero_acervo && (
+                  <li className="rounded-full bg-muted px-3 py-1">Amostra: {lamina.numero_acervo}</li>
+                )}
+                {lamina.orgao && (
+                  <li className="rounded-full bg-secondary px-3 py-1 text-secondary-foreground">Órgão: {lamina.orgao}</li>
+                )}
+              </ul>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleReviewMode}
+              aria-pressed={reviewMode}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 font-semibold transition-colors ${
+                reviewMode
+                  ? 'border-primary bg-primary text-primary-foreground hover:opacity-90'
+                  : 'border-primary/40 bg-card text-primary hover:bg-secondary'
+              }`}
+            >
+              {reviewMode ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
+              {reviewMode ? 'Revelar resposta' : 'Modo Revisão'}
+            </button>
+          </div>
+        </div>
+
+        <div className="border-t border-border/70 pt-3">
+          <StudyActions laminaId={lamina.id} />
         </div>
       </header>
 
@@ -454,6 +475,57 @@ export function LaminaInteractive({ lamina }: { lamina: LaminaComRelacoes }) {
         reviewMode={reviewMode}
         onReveal={toggleReviewMode}
       />
+
+      {(prevLamina || nextLamina) && (
+        <nav
+          aria-label="Navegação entre lâminas do sistema"
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          {prevLamina ? (
+            <Link
+              href={`/lamina/${prevLamina.id}`}
+              className="group flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary"
+            >
+              <ChevronLeft className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:-translate-x-0.5 group-hover:text-primary" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Lâmina anterior
+                </p>
+                <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary">
+                  {reviewMode
+                    ? 'Ver lâmina anterior'
+                    : prevLamina.numero_acervo
+                      ? `${prevLamina.numero_acervo} — ${prevLamina.titulo}`
+                      : prevLamina.titulo}
+                </p>
+              </div>
+            </Link>
+          ) : (
+            <div />
+          )}
+
+          {nextLamina && (
+            <Link
+              href={`/lamina/${nextLamina.id}`}
+              className="group flex items-center justify-end gap-3 rounded-lg border border-border bg-card px-4 py-3.5 text-right transition-colors hover:border-primary"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Próxima lâmina
+                </p>
+                <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary">
+                  {reviewMode
+                    ? 'Ir para próxima lâmina'
+                    : nextLamina.numero_acervo
+                      ? `${nextLamina.numero_acervo} — ${nextLamina.titulo}`
+                      : nextLamina.titulo}
+                </p>
+              </div>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+            </Link>
+          )}
+        </nav>
+      )}
     </div>
   )
 }
