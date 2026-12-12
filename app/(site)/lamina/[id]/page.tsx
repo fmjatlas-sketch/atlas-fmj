@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Breadcrumb } from '@/components/breadcrumb'
-import { DidacticPanel } from '@/components/didactic-panel'
-import { SlideViewer } from '@/components/slide-viewer'
+import { LaminaInteractive } from '@/components/didactic-panel'
 import { getLaminaPublicada } from '@/lib/data'
 
 export const dynamic = 'force-dynamic'
@@ -50,19 +49,7 @@ export default async function LaminaPage({ params }: Props) {
         </ul>
       </header>
 
-      <div className="flex flex-col gap-6">
-        <SlideViewer
-          titulo={lamina.titulo}
-          principal={{
-            url: lamina.imagem_principal_url || '/placeholder.svg',
-            legenda: 'Imagem principal',
-            aumento: lamina.aumento || '4x',
-            com_marcacao: false,
-          }}
-          complementares={lamina.imagens}
-        />
-        <DidacticPanel lamina={lamina} />
-      </div>
+      <LaminaInteractive lamina={lamina} />
     </div>
   )
 }
