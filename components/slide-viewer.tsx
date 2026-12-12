@@ -63,6 +63,7 @@ export function SlideViewer({
   const scaleRef = useRef(1)
   const offsetRef = useRef({ x: 0, y: 0 })
   const pendingFocusRef = useRef<LaminaMarcacao | null>(null)
+  const prevReviewModeRef = useRef(false)
 
   const active = images[activeIndex] ?? images[0]
 
@@ -123,18 +124,21 @@ export function SlideViewer({
     [clampOffset, updateTransform],
   )
 
-  // Reset revealed pins & hide arrow image when entering review mode
+  // Only auto-switch to unmarked image ONCE when turning reviewMode ON (never blocks user clicks afterwards)
   useEffect(() => {
+    const enteredReview = reviewMode && !prevReviewModeRef.current
+    prevReviewModeRef.current = reviewMode
     setRevealedPinIds(new Set())
-    if (reviewMode) {
+
+    if (enteredReview) {
       setActivePinId(null)
-      if (active.com_marcacao && unmarkedIndex !== -1) {
+      if (images[activeIndex]?.com_marcacao && unmarkedIndex !== -1) {
         setActiveIndex(unmarkedIndex)
         setNaturalSize({ w: 0, h: 0 })
         reset()
       }
     }
-  }, [reviewMode, active.com_marcacao, unmarkedIndex, reset])
+  }, [reviewMode, activeIndex, images, unmarkedIndex, reset])
 
   useEffect(() => {
     const el = containerRef.current
@@ -613,8 +617,8 @@ export function SlideViewer({
           <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Imagens complementares</p>
           <ul className="flex gap-3 overflow-x-auto pb-1">
             {images.map((img, index) => {
-              if (reviewMode && img.com_marcacao) return null
               const count = marcacoes.filter((m) => m.imagem_url === img.url).length
+              const isSpoilerThumb = reviewMode && img.com_marcacao && index !== activeIndex
               return (
                 <li key={`${img.url}-${index}`} className="shrink-0">
                   <button
@@ -627,8 +631,19 @@ export function SlideViewer({
                     )}
                   >
                     <span className="relative block aspect-[4/3] overflow-hidden rounded bg-muted">
-                      <Image src={img.url || '/placeholder.svg'} alt="" fill sizes="144px" className="object-cover" />
-                      {count > 0 && (
+                      <Image
+                        src={img.url || '/placeholder.svg'}
+                        alt=""
+                        fill
+                        sizes="144px"
+                        className={cn('object-cover transition-all', isSpoilerThumb && 'blur-sm brightness-75')}
+                      />
+                      {isSpoilerThumb && (
+                        <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-white drop-shadow">
+                          Gabarito
+                        </span>
+                      )}
+                      {count > 0 && !isSpoilerThumb && (
                         <span className="absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow">
                           <MapPin className="size-2.5" />
                           {count}
@@ -636,7 +651,7 @@ export function SlideViewer({
                       )}
                     </span>
                     <span className="line-clamp-2 px-1 text-xs leading-snug text-foreground">
-                      {reviewMode ? `Imagem ${index + 1}` : img.legenda}{' '}
+                      {reviewMode ? (img.com_marcacao ? 'Com setas (gabarito)' : `Imagem ${index + 1}`) : img.legenda}{' '}
                       <span className="text-muted-foreground">({img.aumento})</span>
                     </span>
                   </button>
