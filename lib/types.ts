@@ -7,6 +7,15 @@ export type Categoria = {
 
 export type LaminaStatus = 'rascunho' | 'publicado'
 
+export type LaminaMarcacao = {
+  id: string
+  estrutura: string
+  imagem_url: string
+  x: number
+  y: number
+  zoom: number
+}
+
 export type Lamina = {
   id: string
   titulo: string
@@ -21,6 +30,7 @@ export type Lamina = {
   estruturas_observaveis: string[]
   achados_principais: string
   imagem_principal_url: string
+  marcacoes: LaminaMarcacao[]
   status: LaminaStatus
 }
 
