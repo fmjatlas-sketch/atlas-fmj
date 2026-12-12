@@ -54,7 +54,19 @@ export function SlideViewer({
   const sectionRef = useRef<HTMLElement>(null)
   const fullscreenRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+
+  const scaleRef = useRef(1)
+  const offsetRef = useRef({ x: 0, y: 0 })
+  const pointersRef = useRef>(new Map())
   const dragStart = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
+  const pinchStart = useRef<{
+    dist: number
+    scale: number
+    ox: number
+    oy: number
+    midX: number
+    midY: number
+  } | null>(null)
   const pendingFocusRef = useRef<LaminaMarcacao | null>(null)
 
   const active = images[activeIndex] ?? images[0]
@@ -79,31 +91,38 @@ export function SlideViewer({
     return { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) }
   }, [])
 
+  const updateTransform = useCallback((nextScale: number, nextOffset: { x: number; y: number }) => {
+    scaleRef.current = nextScale
+    offsetRef.current = nextOffset
+    setScale(nextScale)
+    setOffset(nextOffset)
+  }, [])
+
   const applyScale = useCallback(
     (next: number) => {
+      const prevScale = scaleRef.current
+      const prevOffset = offsetRef.current
       const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next))
-      setScale(s)
-      setOffset((o) => clampOffset((o.x * s) / scale, (o.y * s) / scale, s))
+      const clamped = clampOffset((prevOffset.x * s) / prevScale, (prevOffset.y * s) / prevScale, s)
+      updateTransform(s, clamped)
     },
-    [clampOffset, scale],
+    [clampOffset, updateTransform],
   )
 
   const reset = useCallback(() => {
-    setScale(1)
-    setOffset({ x: 0, y: 0 })
-  }, [])
+    updateTransform(1, { x: 0, y: 0 })
+  }, [updateTransform])
 
   const centerOnPoint = useCallback(
     (m: LaminaMarcacao, box: { w: number; h: number }) => {
       const targetScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, m.zoom || 2.5))
       const rawX = ((50 - m.x) / 100) * box.w * targetScale
       const rawY = ((50 - m.y) / 100) * box.h * targetScale
-      setScale(targetScale)
-      setOffset(clampOffset(rawX, rawY, targetScale))
+      updateTransform(targetScale, clampOffset(rawX, rawY, targetScale))
       setActivePinId(m.id)
       setShowPins(true)
     },
-    [clampOffset],
+    [clampOffset, updateTransform],
   )
 
   useEffect(() => {
@@ -130,11 +149,11 @@ export function SlideViewer({
     if (!el) return
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      applyScale(scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15))
+      applyScale(scaleRef.current * (event.deltaY < 0 ? 1.15 : 1 / 1.15))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [applyScale, scale])
+  }, [applyScale])
 
   // Focus when a structure is clicked in DidacticPanel
   useEffect(() => {
@@ -168,35 +187,105 @@ export function SlideViewer({
     }
   }, [fittedBox, naturalSize, active.url, centerOnPoint])
 
-  const onPointerDown = (event: React.PointerEvent) => {
-    if ((event.target as HTMLElement).closest('button')) return
-    if (scale <= 1) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragStart.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y }
+  const startPinch = () => {
+    const pts = Array.from(pointersRef.current.values())
+    const el = containerRef.current
+    if (pts.length < 2 || !el) return
+    const [p1, p2] = pts
+    const rect = el.getBoundingClientRect()
+    const dist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y))
+    const midX = (p1.x + p2.x) / 2 - (rect.left + rect.width / 2)
+    const midY = (p1.y + p2.y) / 2 - (rect.top + rect.height / 2)
+    dragStart.current = null
+    pinchStart.current = {
+      dist,
+      scale: scaleRef.current,
+      ox: offsetRef.current.x,
+      oy: offsetRef.current.y,
+      midX,
+      midY,
+    }
     setDragging(true)
   }
 
-  const onPointerMove = (event: React.PointerEvent) => {
-    if (!dragStart.current) return
-    const { x, y, ox, oy } = dragStart.current
-    setOffset(clampOffset(ox + event.clientX - x, oy + event.clientY - y, scale))
+  const onPointerDown = (event: React.PointerEvent) => {
+    if ((event.target as HTMLElement).closest('button')) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+    if (pointersRef.current.size === 2) {
+      startPinch()
+    } else if (pointersRef.current.size === 1 && scaleRef.current > 1) {
+      dragStart.current = {
+        x: event.clientX,
+        y: event.clientY,
+        ox: offsetRef.current.x,
+        oy: offsetRef.current.y,
+      }
+      setDragging(true)
+    }
   }
 
-  const endDrag = () => {
-    dragStart.current = null
-    setDragging(false)
+  const onPointerMove = (event: React.PointerEvent) => {
+    if (!pointersRef.current.has(event.pointerId)) return
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+    if (pointersRef.current.size === 2 && pinchStart.current && containerRef.current) {
+      const [p1, p2] = Array.from(pointersRef.current.values())
+      const rect = containerRef.current.getBoundingClientRect()
+      const dist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y))
+      const curMidX = (p1.x + p2.x) / 2 - (rect.left + rect.width / 2)
+      const curMidY = (p1.y + p2.y) / 2 - (rect.top + rect.height / 2)
+
+      const start = pinchStart.current
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, start.scale * (dist / start.dist)))
+      const ratio = nextScale / start.scale
+      const nextOx = curMidX - (start.midX - start.ox) * ratio
+      const nextOy = curMidY - (start.midY - start.oy) * ratio
+      updateTransform(nextScale, clampOffset(nextOx, nextOy, nextScale))
+      return
+    }
+
+    if (pointersRef.current.size === 1 && dragStart.current) {
+      const { x, y, ox, oy } = dragStart.current
+      const nextOffset = clampOffset(ox + event.clientX - x, oy + event.clientY - y, scaleRef.current)
+      updateTransform(scaleRef.current, nextOffset)
+    }
+  }
+
+  const endDrag = (event: React.PointerEvent) => {
+    pointersRef.current.delete(event.pointerId)
+
+    if (pointersRef.current.size < 2) {
+      pinchStart.current = null
+    }
+
+    if (pointersRef.current.size === 1 && scaleRef.current > 1) {
+      const [remaining] = Array.from(pointersRef.current.values())
+      dragStart.current = {
+        x: remaining.x,
+        y: remaining.y,
+        ox: offsetRef.current.x,
+        oy: offsetRef.current.y,
+      }
+      setDragging(true)
+    } else {
+      dragStart.current = null
+      setDragging(false)
+    }
   }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = 60
-    if (event.key === '+' || event.key === '=') applyScale(scale * 1.25)
-    else if (event.key === '-') applyScale(scale / 1.25)
+    if (event.key === '+' || event.key === '=') applyScale(scaleRef.current * 1.25)
+    else if (event.key === '-') applyScale(scaleRef.current / 1.25)
     else if (event.key === '0') reset()
     else if (event.key.startsWith('Arrow')) {
       event.preventDefault()
       const dx = event.key === 'ArrowLeft' ? step : event.key === 'ArrowRight' ? -step : 0
       const dy = event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0
-      setOffset((o) => clampOffset(o.x + dx, o.y + dy, scale))
+      const nextOffset = clampOffset(offsetRef.current.x + dx, offsetRef.current.y + dy, scaleRef.current)
+      updateTransform(scaleRef.current, nextOffset)
     }
   }
 
@@ -246,7 +335,7 @@ export function SlideViewer({
           ref={containerRef}
           tabIndex={0}
           role="img"
-          aria-label={`${titulo} — ${active.legenda}. Use + e − para zoom e as setas para mover.`}
+          aria-label={`${titulo} — ${active.legenda}. Use o gesto de pinça, + e − para zoom e arraste para mover.`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
@@ -254,7 +343,8 @@ export function SlideViewer({
           onKeyDown={onKeyDown}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest('button')) return
-            applyScale(scale * 2)
+            if (scaleRef.current > 1.2) reset()
+            else applyScale(2.5)
           }}
           className={cn(
             'relative flex w-full touch-none select-none items-center justify-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
@@ -335,10 +425,10 @@ export function SlideViewer({
         </div>
 
         <div className="absolute left-3 top-3 z-10 flex flex-col overflow-hidden rounded-md border border-border bg-card shadow-sm">
-          <button type="button" onClick={() => applyScale(scale * 1.25)} className={controlButton} aria-label="Aproximar" disabled={scale >= MAX_SCALE}>
+          <button type="button" onClick={() => applyScale(scaleRef.current * 1.25)} className={controlButton} aria-label="Aproximar" disabled={scale >= MAX_SCALE}>
             <Plus className="size-4" aria-hidden="true" />
           </button>
-          <button type="button" onClick={() => applyScale(scale / 1.25)} className={cn(controlButton, 'border-t border-border')} aria-label="Afastar" disabled={scale <= MIN_SCALE}>
+          <button type="button" onClick={() => applyScale(scaleRef.current / 1.25)} className={cn(controlButton, 'border-t border-border')} aria-label="Afastar" disabled={scale <= MIN_SCALE}>
             <Minus className="size-4" aria-hidden="true" />
           </button>
           <button type="button" onClick={reset} className={cn(controlButton, 'border-t border-border')} aria-label="Restaurar visão inicial">
