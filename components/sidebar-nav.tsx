@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import {
-  Activity,
+  AlignJustify,
   Bone,
   Brain,
   ChevronDown,
@@ -31,7 +31,7 @@ const icons: Record<string, LucideIcon> = {
   'tecido-conjuntivo': Waypoints,
   'tecido-osseo': Bone,
   'tecido-cartilaginoso': Disc,
-  'tecido-muscular': Activity,
+  'tecido-muscular': AlignJustify,
   'tecido-nervoso': Brain,
   'sistema-digestorio': Utensils,
   'sistema-respiratorio': Wind,
@@ -41,6 +41,7 @@ const icons: Record<string, LucideIcon> = {
   'sistema-imune': Shield,
   'sistema-urinario': Droplets,
   'orgaos-do-sentido': Eye,
+  'orgaos-dos-sentidos': Eye,
   'sistema-reprodutor-masculino': Mars,
   'sistema-reprodutor-feminino': Venus,
   'sistema-cardiovascular': HeartPulse,
