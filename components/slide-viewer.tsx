@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Expand, Home, MapPin, Minimize, Minus, Plus, Tag } from 'lucide-react'
+import { Expand, Eye, EyeOff, Home, MapPin, Minimize, Minus, Plus, Tag } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { LaminaImagem, LaminaMarcacao } from '@/lib/types'
 
@@ -25,6 +25,8 @@ type Props = {
   focusedMarcacao?: LaminaMarcacao | null
   focusTrigger?: number
   onSelectMarcacao?: (marcacao: LaminaMarcacao | null) => void
+  reviewMode?: boolean
+  onToggleReviewMode?: () => void
 }
 
 export function SlideViewer({
@@ -35,6 +37,8 @@ export function SlideViewer({
   focusedMarcacao = null,
   focusTrigger = 0,
   onSelectMarcacao,
+  reviewMode = false,
+  onToggleReviewMode,
 }: Props) {
   const images = useMemo(() => [principal, ...complementares], [principal, complementares])
   const markedIndex = images.findIndex((img) => img.com_marcacao)
@@ -48,6 +52,7 @@ export function SlideViewer({
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showPins, setShowPins] = useState(true)
   const [activePinId, setActivePinId] = useState<string | null>(null)
+  const [revealedPinIds, setRevealedPinIds] = useState<Set<string>>(new Set())
   const [containerSize, setContainerSize] = useState({ w: 0, h: 0 })
   const [naturalSize, setNaturalSize] = useState({ w: 0, h: 0 })
 
@@ -117,6 +122,19 @@ export function SlideViewer({
     },
     [clampOffset, updateTransform],
   )
+
+  // Reset revealed pins & hide arrow image when entering review mode
+  useEffect(() => {
+    setRevealedPinIds(new Set())
+    if (reviewMode) {
+      setActivePinId(null)
+      if (active.com_marcacao && unmarkedIndex !== -1) {
+        setActiveIndex(unmarkedIndex)
+        setNaturalSize({ w: 0, h: 0 })
+        reset()
+      }
+    }
+  }, [reviewMode, active.com_marcacao, unmarkedIndex, reset])
 
   useEffect(() => {
     const el = containerRef.current
@@ -251,7 +269,6 @@ export function SlideViewer({
       }
     }
 
-    // Prevent Safari iOS page-level pinch gesture
     const preventGesture = (e: Event) => e.preventDefault()
 
     el.addEventListener('touchstart', onTouchStart, { passive: false })
@@ -369,6 +386,13 @@ export function SlideViewer({
   }
 
   const handlePinClick = (m: LaminaMarcacao) => {
+    if (reviewMode) {
+      setRevealedPinIds((prev) => {
+        const next = new Set(prev)
+        next.add(m.id)
+        return next
+      })
+    }
     setActivePinId(m.id)
     onSelectMarcacao?.(m)
     if (fittedBox) {
@@ -395,7 +419,7 @@ export function SlideViewer({
           ref={containerRef}
           tabIndex={0}
           role="img"
-          aria-label={`${titulo} — ${active.legenda}. Use o gesto de pinça, + e − para zoom e arraste para mover.`}
+          aria-label={`${reviewMode ? 'Lâmina em modo revisão' : titulo} — ${active.legenda}. Use o gesto de pinça, + e − para zoom e arraste para mover.`}
           onMouseDown={onMouseDown}
           onKeyDown={onKeyDown}
           onDoubleClick={(e) => {
@@ -439,6 +463,7 @@ export function SlideViewer({
               <div className="pointer-events-none absolute inset-0">
                 {currentMarcacoes.map((m, idx) => {
                   const isActive = activePinId === m.id
+                  const isRevealed = !reviewMode || revealedPinIds.has(m.id)
                   return (
                     <div
                       key={m.id}
@@ -453,7 +478,7 @@ export function SlideViewer({
                       <button
                         type="button"
                         onClick={() => handlePinClick(m)}
-                        aria-label={`Ver estrutura: ${m.estrutura}`}
+                        aria-label={isRevealed ? `Ver estrutura: ${m.estrutura}` : `Revelar estrutura ${idx + 1}`}
                         className="group relative flex items-center justify-center"
                       >
                         {isActive && (
@@ -473,7 +498,7 @@ export function SlideViewer({
                             isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                           )}
                         >
-                          {m.estrutura}
+                          {isRevealed ? m.estrutura : `Estrutura ${idx + 1} (clique p/ revelar)`}
                         </span>
                       </button>
                     </div>
@@ -505,7 +530,7 @@ export function SlideViewer({
         </div>
 
         <p className="absolute bottom-3 right-3 z-10 rounded bg-card/95 px-2 py-1 font-mono text-xs text-foreground shadow-sm" aria-live="polite">
-          {active.legenda} • zoom {scale.toFixed(1)}×
+          {reviewMode ? `Modo Revisão • zoom ${scale.toFixed(1)}×` : `${active.legenda} • zoom ${scale.toFixed(1)}×`}
         </p>
       </div>
 
@@ -529,6 +554,26 @@ export function SlideViewer({
             </button>
           ))}
         </div>
+
+        {onToggleReviewMode && (
+          <>
+            <span className="hidden h-6 w-px bg-border md:block" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={onToggleReviewMode}
+              aria-pressed={reviewMode}
+              className={cn(
+                'inline-flex items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors',
+                reviewMode
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-card text-foreground hover:border-primary hover:text-primary',
+              )}
+            >
+              {reviewMode ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
+              {reviewMode ? 'Revelar Respostas' : 'Modo Revisão'}
+            </button>
+          </>
+        )}
 
         {marcacoes.length > 0 && (
           <>
@@ -568,6 +613,7 @@ export function SlideViewer({
           <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Imagens complementares</p>
           <ul className="flex gap-3 overflow-x-auto pb-1">
             {images.map((img, index) => {
+              if (reviewMode && img.com_marcacao) return null
               const count = marcacoes.filter((m) => m.imagem_url === img.url).length
               return (
                 <li key={`${img.url}-${index}`} className="shrink-0">
@@ -590,7 +636,8 @@ export function SlideViewer({
                       )}
                     </span>
                     <span className="line-clamp-2 px-1 text-xs leading-snug text-foreground">
-                      {img.legenda} <span className="text-muted-foreground">({img.aumento})</span>
+                      {reviewMode ? `Imagem ${index + 1}` : img.legenda}{' '}
+                      <span className="text-muted-foreground">({img.aumento})</span>
                     </span>
                   </button>
                 </li>
