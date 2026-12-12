@@ -44,7 +44,7 @@ export function SlideViewer({
   const [activeIndex, setActiveIndex] = useState(0)
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
-  const [dragging, setDragging] = useState(false)
+  const [interacting, setInteracting] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showPins, setShowPins] = useState(true)
   const [activePinId, setActivePinId] = useState<string | null>(null)
@@ -57,16 +57,6 @@ export function SlideViewer({
 
   const scaleRef = useRef(1)
   const offsetRef = useRef({ x: 0, y: 0 })
-  const pointersRef = useRef>(new Map())
-  const dragStart = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
-  const pinchStart = useRef<{
-    dist: number
-    scale: number
-    ox: number
-    oy: number
-    midX: number
-    midY: number
-  } | null>(null)
   const pendingFocusRef = useRef<LaminaMarcacao | null>(null)
 
   const active = images[activeIndex] ?? images[0]
@@ -88,7 +78,10 @@ export function SlideViewer({
     if (!el) return { x, y }
     const maxX = ((s - 1) * el.clientWidth) / 2
     const maxY = ((s - 1) * el.clientHeight) / 2
-    return { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) }
+    return {
+      x: Math.max(-maxX, Math.min(maxX, x)),
+      y: Math.max(-maxY, Math.min(maxY, y)),
+    }
   }, [])
 
   const updateTransform = useCallback((nextScale: number, nextOffset: { x: number; y: number }) => {
@@ -144,6 +137,7 @@ export function SlideViewer({
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
   }, [reset])
 
+  // Mouse wheel zoom
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -154,6 +148,160 @@ export function SlideViewer({
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [applyScale])
+
+  // Native Touch events for mobile pinch-to-zoom and 1-finger pan
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+
+    let mode: 'none' | 'pan' | 'pinch' = 'none'
+    let startX = 0
+    let startY = 0
+    let startOx = 0
+    let startOy = 0
+    let startDist = 1
+    let startScale = 1
+    let startMidX = 0
+    let startMidY = 0
+    let lastTap = 0
+
+    const initPinch = (t1: Touch, t2: Touch) => {
+      const rect = el.getBoundingClientRect()
+      mode = 'pinch'
+      startDist = Math.max(1, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY))
+      startScale = scaleRef.current
+      startOx = offsetRef.current.x
+      startOy = offsetRef.current.y
+      startMidX = (t1.clientX + t2.clientX) / 2 - (rect.left + rect.width / 2)
+      startMidY = (t1.clientY + t2.clientY) / 2 - (rect.top + rect.height / 2)
+      setInteracting(true)
+    }
+
+    const initPan = (t: Touch) => {
+      mode = 'pan'
+      startX = t.clientX
+      startY = t.clientY
+      startOx = offsetRef.current.x
+      startOy = offsetRef.current.y
+      setInteracting(true)
+    }
+
+    const onTouchStart = (e: TouchEvent) => {
+      if ((e.target as HTMLElement)?.closest('button')) return
+
+      if (e.touches.length === 2) {
+        e.preventDefault()
+        initPinch(e.touches[0], e.touches[1])
+      } else if (e.touches.length === 1) {
+        const now = Date.now()
+        if (now - lastTap < 280) {
+          e.preventDefault()
+          lastTap = 0
+          if (scaleRef.current > 1.2) reset()
+          else applyScale(2.5)
+          return
+        }
+        lastTap = now
+
+        if (scaleRef.current > 1) {
+          e.preventDefault()
+          initPan(e.touches[0])
+        } else {
+          mode = 'none'
+        }
+      }
+    }
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault()
+        if (mode !== 'pinch') {
+          initPinch(e.touches[0], e.touches[1])
+          return
+        }
+        const rect = el.getBoundingClientRect()
+        const t1 = e.touches[0]
+        const t2 = e.touches[1]
+        const dist = Math.max(1, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY))
+        const curMidX = (t1.clientX + t2.clientX) / 2 - (rect.left + rect.width / 2)
+        const curMidY = (t1.clientY + t2.clientY) / 2 - (rect.top + rect.height / 2)
+
+        const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, startScale * (dist / startDist)))
+        const ratio = nextScale / startScale
+        const nextOx = curMidX - (startMidX - startOx) * ratio
+        const nextOy = curMidY - (startMidY - startOy) * ratio
+        updateTransform(nextScale, clampOffset(nextOx, nextOy, nextScale))
+        return
+      }
+
+      if (e.touches.length === 1 && mode === 'pan' && scaleRef.current > 1) {
+        e.preventDefault()
+        const t = e.touches[0]
+        const nextOffset = clampOffset(startOx + t.clientX - startX, startOy + t.clientY - startY, scaleRef.current)
+        updateTransform(scaleRef.current, nextOffset)
+      }
+    }
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 1 && scaleRef.current > 1) {
+        initPan(e.touches[0])
+      } else if (e.touches.length === 0) {
+        mode = 'none'
+        setInteracting(false)
+      }
+    }
+
+    // Prevent Safari iOS page-level pinch gesture
+    const preventGesture = (e: Event) => e.preventDefault()
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false })
+    el.addEventListener('touchmove', onTouchMove, { passive: false })
+    el.addEventListener('touchend', onTouchEnd)
+    el.addEventListener('touchcancel', onTouchEnd)
+    el.addEventListener('gesturestart', preventGesture)
+    el.addEventListener('gesturechange', preventGesture)
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart)
+      el.removeEventListener('touchmove', onTouchMove)
+      el.removeEventListener('touchend', onTouchEnd)
+      el.removeEventListener('touchcancel', onTouchEnd)
+      el.removeEventListener('gesturestart', preventGesture)
+      el.removeEventListener('gesturechange', preventGesture)
+    }
+  }, [applyScale, clampOffset, reset, updateTransform])
+
+  // Mouse drag for desktop
+  const onMouseDown = (event: React.MouseEvent) => {
+    if (event.button !== 0) return
+    if ((event.target as HTMLElement).closest('button')) return
+    if (scaleRef.current <= 1) return
+
+    event.preventDefault()
+    const startX = event.clientX
+    const startY = event.clientY
+    const startOx = offsetRef.current.x
+    const startOy = offsetRef.current.y
+    setInteracting(true)
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const nextOffset = clampOffset(
+        startOx + moveEvent.clientX - startX,
+        startOy + moveEvent.clientY - startY,
+        scaleRef.current,
+      )
+      updateTransform(scaleRef.current, nextOffset)
+    }
+
+    const onMouseUp = () => {
+      setInteracting(false)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+  }
 
   // Focus when a structure is clicked in DidacticPanel
   useEffect(() => {
@@ -186,94 +334,6 @@ export function SlideViewer({
       }
     }
   }, [fittedBox, naturalSize, active.url, centerOnPoint])
-
-  const startPinch = () => {
-    const pts = Array.from(pointersRef.current.values())
-    const el = containerRef.current
-    if (pts.length < 2 || !el) return
-    const [p1, p2] = pts
-    const rect = el.getBoundingClientRect()
-    const dist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y))
-    const midX = (p1.x + p2.x) / 2 - (rect.left + rect.width / 2)
-    const midY = (p1.y + p2.y) / 2 - (rect.top + rect.height / 2)
-    dragStart.current = null
-    pinchStart.current = {
-      dist,
-      scale: scaleRef.current,
-      ox: offsetRef.current.x,
-      oy: offsetRef.current.y,
-      midX,
-      midY,
-    }
-    setDragging(true)
-  }
-
-  const onPointerDown = (event: React.PointerEvent) => {
-    if ((event.target as HTMLElement).closest('button')) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
-
-    if (pointersRef.current.size === 2) {
-      startPinch()
-    } else if (pointersRef.current.size === 1 && scaleRef.current > 1) {
-      dragStart.current = {
-        x: event.clientX,
-        y: event.clientY,
-        ox: offsetRef.current.x,
-        oy: offsetRef.current.y,
-      }
-      setDragging(true)
-    }
-  }
-
-  const onPointerMove = (event: React.PointerEvent) => {
-    if (!pointersRef.current.has(event.pointerId)) return
-    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
-
-    if (pointersRef.current.size === 2 && pinchStart.current && containerRef.current) {
-      const [p1, p2] = Array.from(pointersRef.current.values())
-      const rect = containerRef.current.getBoundingClientRect()
-      const dist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y))
-      const curMidX = (p1.x + p2.x) / 2 - (rect.left + rect.width / 2)
-      const curMidY = (p1.y + p2.y) / 2 - (rect.top + rect.height / 2)
-
-      const start = pinchStart.current
-      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, start.scale * (dist / start.dist)))
-      const ratio = nextScale / start.scale
-      const nextOx = curMidX - (start.midX - start.ox) * ratio
-      const nextOy = curMidY - (start.midY - start.oy) * ratio
-      updateTransform(nextScale, clampOffset(nextOx, nextOy, nextScale))
-      return
-    }
-
-    if (pointersRef.current.size === 1 && dragStart.current) {
-      const { x, y, ox, oy } = dragStart.current
-      const nextOffset = clampOffset(ox + event.clientX - x, oy + event.clientY - y, scaleRef.current)
-      updateTransform(scaleRef.current, nextOffset)
-    }
-  }
-
-  const endDrag = (event: React.PointerEvent) => {
-    pointersRef.current.delete(event.pointerId)
-
-    if (pointersRef.current.size < 2) {
-      pinchStart.current = null
-    }
-
-    if (pointersRef.current.size === 1 && scaleRef.current > 1) {
-      const [remaining] = Array.from(pointersRef.current.values())
-      dragStart.current = {
-        x: remaining.x,
-        y: remaining.y,
-        ox: offsetRef.current.x,
-        oy: offsetRef.current.y,
-      }
-      setDragging(true)
-    } else {
-      dragStart.current = null
-      setDragging(false)
-    }
-  }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = 60
@@ -336,10 +396,7 @@ export function SlideViewer({
           tabIndex={0}
           role="img"
           aria-label={`${titulo} — ${active.legenda}. Use o gesto de pinça, + e − para zoom e arraste para mover.`}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          onMouseDown={onMouseDown}
           onKeyDown={onKeyDown}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest('button')) return
@@ -349,11 +406,14 @@ export function SlideViewer({
           className={cn(
             'relative flex w-full touch-none select-none items-center justify-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             isFullscreen ? 'h-full flex-1' : 'aspect-video min-h-[300px] max-h-[75vh]',
-            scale > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in',
+            scale > 1 ? (interacting ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in',
           )}
         >
           <div
-            className={cn('relative flex items-center justify-center', !dragging && 'transition-transform duration-300 ease-out')}
+            className={cn(
+              'relative flex items-center justify-center will-change-transform',
+              !interacting && 'transition-transform duration-300 ease-out',
+            )}
             style={{
               width: fittedBox ? `${fittedBox.w}px` : '100%',
               height: fittedBox ? `${fittedBox.h}px` : '100%',
@@ -372,7 +432,7 @@ export function SlideViewer({
                   h: e.currentTarget.naturalHeight,
                 })
               }
-              className="block size-full select-none object-contain"
+              className="pointer-events-none block size-full select-none object-contain"
             />
 
             {showPins && currentMarcacoes.length > 0 && (
