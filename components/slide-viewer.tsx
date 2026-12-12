@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Expand, Home, Minus, Plus, Tag } from 'lucide-react'
+import { Expand, Home, Minimize, Minus, Plus, Tag } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { LaminaImagem } from '@/lib/types'
 
@@ -33,6 +33,9 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  const fullscreenRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const dragStart = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
 
@@ -55,10 +58,19 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
     [clampOffset, scale],
   )
 
-  const reset = () => {
+  const reset = useCallback(() => {
     setScale(1)
     setOffset({ x: 0, y: 0 })
-  }
+  }, [])
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement))
+      reset()
+    }
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
+  }, [reset])
 
   useEffect(() => {
     const el = containerRef.current
@@ -103,7 +115,7 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
   }
 
   const toggleFullscreen = () => {
-    const el = containerRef.current?.parentElement
+    const el = fullscreenRef.current
     if (!el) return
     if (document.fullscreenElement) document.exitFullscreen()
     else el.requestFullscreen?.()
@@ -126,7 +138,13 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
 
   return (
     <section aria-label="Visualizador da lâmina" className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="relative bg-muted/60">
+      <div
+        ref={fullscreenRef}
+        className={cn(
+          'relative',
+          isFullscreen ? 'flex h-screen w-screen flex-col bg-neutral-950' : 'bg-muted/60',
+        )}
+      >
         <div
           ref={containerRef}
           tabIndex={0}
@@ -139,7 +157,8 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
           onKeyDown={onKeyDown}
           onDoubleClick={() => applyScale(scale * 2)}
           className={cn(
-            'relative h-[52vh] min-h-[340px] max-h-[760px] w-full touch-none select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:h-[68vh]',
+            'relative w-full touch-none select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            isFullscreen ? 'h-full flex-1' : 'aspect-video min-h-[300px] max-h-[75vh]',
             scale > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in',
           )}
         >
@@ -153,15 +172,15 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
               alt=""
               fill
               priority
+              unoptimized
               sizes="100vw"
-              quality={95}
               draggable={false}
               className="object-contain"
             />
           </div>
         </div>
 
-        <div className="absolute left-3 top-3 flex flex-col overflow-hidden rounded-md border border-border bg-card shadow-sm">
+        <div className="absolute left-3 top-3 z-10 flex flex-col overflow-hidden rounded-md border border-border bg-card shadow-sm">
           <button type="button" onClick={() => applyScale(scale * 1.25)} className={controlButton} aria-label="Aproximar" disabled={scale >= MAX_SCALE}>
             <Plus className="size-4" aria-hidden="true" />
           </button>
@@ -171,12 +190,17 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
           <button type="button" onClick={reset} className={cn(controlButton, 'border-t border-border')} aria-label="Restaurar visão inicial">
             <Home className="size-4" aria-hidden="true" />
           </button>
-          <button type="button" onClick={toggleFullscreen} className={cn(controlButton, 'border-t border-border')} aria-label="Tela cheia">
-            <Expand className="size-4" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className={cn(controlButton, 'border-t border-border')}
+            aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+          >
+            {isFullscreen ? <Minimize className="size-4" aria-hidden="true" /> : <Expand className="size-4" aria-hidden="true" />}
           </button>
         </div>
 
-        <p className="absolute bottom-3 right-3 rounded bg-card/95 px-2 py-1 font-mono text-xs text-foreground shadow-sm" aria-live="polite">
+        <p className="absolute bottom-3 right-3 z-10 rounded bg-card/95 px-2 py-1 font-mono text-xs text-foreground shadow-sm" aria-live="polite">
           {active.legenda} • zoom {scale.toFixed(1)}×
         </p>
       </div>
