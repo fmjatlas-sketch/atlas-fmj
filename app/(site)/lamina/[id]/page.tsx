@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { LaminaInteractive } from '@/components/didactic-panel'
-import { getLaminaPublicada } from '@/lib/data'
+import { getLaminaPublicada, getLaminasPublicadasByCategoria } from '@/lib/data'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,5 +22,16 @@ export default async function LaminaPage({ params }: Props) {
   const lamina = await getLaminaPublicada(id)
   if (!lamina) notFound()
 
-  return <LaminaInteractive lamina={lamina} />
+  const siblings = lamina.categoria_id ? await getLaminasPublicadasByCategoria(lamina.categoria_id) : []
+  const idx = siblings.findIndex((item) => item.id === lamina.id)
+  const prev = idx > 0 ? siblings[idx - 1] : null
+  const next = idx !== -1 && idx < siblings.length - 1 ? siblings[idx + 1] : null
+
+  return (
+    <LaminaInteractive
+      lamina={lamina}
+      prevLamina={prev ? { id: prev.id, titulo: prev.titulo, numero_acervo: prev.numero_acervo } : null}
+      nextLamina={next ? { id: next.id, titulo: next.titulo, numero_acervo: next.numero_acervo } : null}
+    />
+  )
 }
