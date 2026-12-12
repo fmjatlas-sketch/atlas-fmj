@@ -18,6 +18,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  MapPin,
   Pencil,
   Plus,
   Search,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react'
 import { FormattedText } from '@/components/didactic-panel'
 import { getSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase'
-import type { Categoria, LaminaStatus } from '@/lib/types'
+import type { Categoria, LaminaMarcacao, LaminaStatus } from '@/lib/types'
 
 type AdminImageItem = {
   id?: string
@@ -52,6 +53,7 @@ type AdminLamina = {
   estruturas_observaveis: string
   achados_principais: string
   imagem_principal_url: string
+  marcacoes: LaminaMarcacao[]
   status: LaminaStatus
   tagsText: string
   imagens: AdminImageItem[]
@@ -70,6 +72,7 @@ const EMPTY_FORM: Omit<AdminLamina, 'id'> = {
   estruturas_observaveis: '',
   achados_principais: '',
   imagem_principal_url: '',
+  marcacoes: [],
   status: 'rascunho',
   tagsText: '',
   imagens: [],
@@ -83,6 +86,42 @@ const TEXT_COLORS = [
   { key: 'rosa', label: 'Rosa (acidófilo)', dot: 'bg-pink-600' },
   { key: 'laranja', label: 'Laranja', dot: 'bg-amber-600' },
 ]
+
+const ZOOM_OPTIONS = [
+  { label: '1.5× (visão geral)', value: 1.5 },
+  { label: '2.5× (médio)', value: 2.5 },
+  { label: '3.5× (aproximado)', value: 3.5 },
+  { label: '5× (detalhe)', value: 5 },
+]
+
+function parseMarcacoesClient(value: unknown): LaminaMarcacao[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item, idx) => ({
+      id: String(item.id ?? `m-${idx}`),
+      estrutura: String(item.estrutura ?? '').trim(),
+      imagem_url: String(item.imagem_url ?? '').trim(),
+      x: Number(item.x ?? 50),
+      y: Number(item.y ?? 50),
+      zoom: Number(item.zoom ?? 2.5),
+    }))
+    .filter((m) => Boolean(m.estrutura) && Boolean(m.imagem_url))
+}
+
+function parseEstruturasList(text: string): string[] {
+  return text
+    .split(/\r?\n|;/)
+    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+    .filter(Boolean)
+}
+
+function createPinId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `pin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+}
 
 function RichTextField({
   label,
@@ -264,6 +303,304 @@ function RichTextField({
   )
 }
 
+function InteractivePinEditor({
+  principalUrl,
+  principalAumento,
+  imagens,
+  estruturasText,
+  marcacoes,
+  onChange,
+}: {
+  principalUrl: string
+  principalAumento: string
+  imagens: AdminImageItem[]
+  estruturasText: string
+  marcacoes: LaminaMarcacao[]
+  onChange: (next: LaminaMarcacao[]) => void
+}) {
+  const availableImages = useMemo(() => {
+    const list: { url: string; label: string }[] = []
+    if (principalUrl.trim()) {
+      list.push({
+        url: principalUrl.trim(),
+        label: `Principal (${principalAumento || '4x'})`,
+      })
+    }
+    imagens.forEach((img, idx) => {
+      if (img.url.trim()) {
+        list.push({
+          url: img.url.trim(),
+          label: `${img.legenda || `Extra ${idx + 1}`}${img.aumento ? ` (${img.aumento})` : ''}`,
+        })
+      }
+    })
+    return list
+  }, [principalUrl, principalAumento, imagens])
+
+  const estruturas = useMemo(() => parseEstruturasList(estruturasText), [estruturasText])
+  const [selectedImageUrl, setSelectedImageUrl] = useState<string>(availableImages[0]?.url ?? '')
+  const [estruturaInput, setEstruturaInput] = useState('')
+  const [zoomInput, setZoomInput] = useState(2.5)
+  const [warning, setWarning] = useState<string | null>(null)
+
+  const activeImageUrl = availableImages.some((img) => img.url === selectedImageUrl)
+    ? selectedImageUrl
+    : (availableImages[0]?.url ?? '')
+
+  const pinsOnActiveImage = marcacoes.filter((m) => m.imagem_url === activeImageUrl)
+
+  const handleImageClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return
+    const nome = estruturaInput.trim()
+    if (!nome) {
+      setWarning('Escolha uma estrutura abaixo ou digite o nome antes de clicar na foto.')
+      return
+    }
+    setWarning(null)
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = Math.max(0, Math.min(100, Math.round(((event.clientX - rect.left) / rect.width) * 1000) / 10))
+    const y = Math.max(0, Math.min(100, Math.round(((event.clientY - rect.top) / rect.height) * 1000) / 10))
+
+    const nextPin: LaminaMarcacao = {
+      id: createPinId(),
+      estrutura: nome,
+      imagem_url: activeImageUrl,
+      x,
+      y,
+      zoom: zoomInput,
+    }
+    onChange([...marcacoes, nextPin])
+    setEstruturaInput('')
+  }
+
+  const removePin = (id: string) => {
+    onChange(marcacoes.filter((m) => m.id !== id))
+  }
+
+  const updatePin = (id: string, patch: Partial<LaminaMarcacao>) => {
+    onChange(marcacoes.map((m) => (m.id === id ? { ...m, ...patch } : m)))
+  }
+
+  const getImageLabel = (url: string) => availableImages.find((img) => img.url === url)?.label ?? 'Imagem removida'
+
+  return (
+    <div className="flex flex-col gap-4 rounded-lg border border-primary/30 bg-secondary/20 p-4 md:col-span-2">
+      <div>
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+          <MapPin className="size-4" />
+          Pinos Interativos — Clique na foto para marcar estruturas (opcional)
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          Marque qualquer estrutura em qualquer foto da lâmina. Quando o aluno clicar no nome da estrutura, o site abre a foto certa e dá zoom no ponto marcado.
+        </p>
+      </div>
+
+      {availableImages.length === 0 ? (
+        <p className="rounded-md border border-dashed border-border bg-card px-4 py-6 text-center text-xs text-muted-foreground">
+          Envie pelo menos a Imagem Principal ou uma imagem complementar acima para começar a marcar pinos.
+        </p>
+      ) : (
+        <>
+          {/* Image selector tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-muted-foreground">Foto selecionada:</span>
+            {availableImages.map((img) => {
+              const count = marcacoes.filter((m) => m.imagem_url === img.url).length
+              const isSelected = img.url === activeImageUrl
+              return (
+                <button
+                  key={img.url}
+                  type="button"
+                  onClick={() => setSelectedImageUrl(img.url)}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    isSelected
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-card text-foreground hover:border-primary'
+                  }`}
+                >
+                  {img.label}
+                  {count > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                        isSelected ? 'bg-white/20 text-primary-foreground' : 'bg-secondary text-primary'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Structure quick-select + custom input + zoom */}
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+            {estruturas.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Clique numa estrutura da lista para selecionar:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {estruturas.map((est) => {
+                    const alreadyPinned = marcacoes.some(
+                      (m) => m.estrutura.trim().toLowerCase() === est.trim().toLowerCase(),
+                    )
+                    const isPicked = estruturaInput.trim().toLowerCase() === est.trim().toLowerCase()
+                    return (
+                      <button
+                        key={est}
+                        type="button"
+                        onClick={() => {
+                          setEstruturaInput(est)
+                          setWarning(null)
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                          isPicked
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : alreadyPinned
+                              ? 'border-primary/40 bg-secondary/60 text-primary'
+                              : 'border-border bg-muted/40 text-foreground hover:border-primary'
+                        }`}
+                      >
+                        {alreadyPinned && <MapPin className="size-3" />}
+                        {est}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-2 pt-1 sm:grid-cols-[1fr_180px]">
+              <input
+                type="text"
+                value={estruturaInput}
+                onChange={(e) => {
+                  setEstruturaInput(e.target.value)
+                  setWarning(null)
+                }}
+                placeholder="Nome da estrutura (ex: Camada de células de Purkinje)"
+                className="h-9 rounded-md border border-input bg-card px-3 text-xs outline-none focus:border-primary"
+              />
+              <select
+                value={zoomInput}
+                onChange={(e) => setZoomInput(Number(e.target.value))}
+                aria-label="Zoom ao clicar"
+                className="h-9 rounded-md border border-input bg-card px-2.5 text-xs outline-none focus:border-primary"
+              >
+                {ZOOM_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    Zoom: {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {warning && <p className="text-xs font-medium text-destructive">{warning}</p>}
+            {estruturaInput.trim() && (
+              <p className="text-xs font-medium text-primary">
+                Agora clique exatamente sobre &ldquo;{estruturaInput.trim()}&rdquo; na imagem abaixo para fixar o pino.
+              </p>
+            )}
+          </div>
+
+          {/* Clickable image canvas */}
+          <div className="flex justify-center rounded-md border border-border bg-neutral-950/5 p-2">
+            <div
+              onClick={handleImageClick}
+              className="relative inline-block max-w-full cursor-crosshair select-none overflow-hidden rounded"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeImageUrl}
+                alt="Clique para adicionar um pino"
+                draggable={false}
+                className="block max-h-[440px] w-auto max-w-full object-contain"
+              />
+              {pinsOnActiveImage.map((pin, idx) => (
+                <div
+                  key={pin.id}
+                  style={{ left: `${pin.x}%`, top: `${pin.y}%`, transform: 'translate(-50%, -50%)' }}
+                  className="group absolute z-10"
+                >
+                  <button
+                    type="button"
+                    onClick={() => removePin(pin.id)}
+                    title={`${pin.estrutura} (clique para remover)`}
+                    className="flex size-6 items-center justify-center rounded-full border-2 border-white bg-primary text-[11px] font-bold text-primary-foreground shadow-md transition-transform hover:scale-110 hover:bg-destructive"
+                  >
+                    {idx + 1}
+                  </button>
+                  <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-card/95 px-2 py-0.5 text-[11px] font-semibold text-foreground shadow">
+                    {pin.estrutura}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* List of all pins across all images */}
+          {marcacoes.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Pinos cadastrados nesta lâmina ({marcacoes.length})
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {marcacoes.map((pin) => (
+                  <div
+                    key={pin.id}
+                    className="flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedImageUrl(pin.imagem_url)}
+                      title="Ver na foto"
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-primary hover:bg-primary hover:text-primary-foreground"
+                    >
+                      <MapPin className="size-3.5" />
+                    </button>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <input
+                        type="text"
+                        value={pin.estrutura}
+                        onChange={(e) => updatePin(pin.id, { estrutura: e.target.value })}
+                        className="h-7 rounded border border-input bg-card px-2 text-xs font-medium outline-none focus:border-primary"
+                      />
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                        <span className="truncate">{getImageLabel(pin.imagem_url)}</span>
+                        <span>•</span>
+                        <select
+                          value={pin.zoom}
+                          onChange={(e) => updatePin(pin.id, { zoom: Number(e.target.value) })}
+                          className="rounded border border-input bg-card px-1 py-0.5 text-[11px] text-foreground"
+                        >
+                          {ZOOM_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.value}×
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removePin(pin.id)}
+                      aria-label={`Remover pino ${pin.estrutura}`}
+                      className="rounded p-1 text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 function sanitizeFileName(name: string) {
   return name
     .normalize('NFD')
@@ -365,6 +702,7 @@ export function AdminDashboard() {
           estruturas_observaveis: row.estruturas_observaveis ?? '',
           achados_principais: row.achados_principais ?? '',
           imagem_principal_url: row.imagem_principal_url ?? '',
+          marcacoes: parseMarcacoesClient(row.marcacoes),
           status: row.status === 'publicado' ? 'publicado' : 'rascunho',
           tagsText: tagNames.join(', '),
           imagens,
@@ -546,6 +884,7 @@ export function AdminDashboard() {
       estruturas_observaveis: lamina.estruturas_observaveis,
       achados_principais: lamina.achados_principais,
       imagem_principal_url: lamina.imagem_principal_url,
+      marcacoes: lamina.marcacoes.map((m) => ({ ...m })),
       status: lamina.status,
       tagsText: lamina.tagsText,
       imagens: lamina.imagens.map((img) => ({ ...img })),
@@ -563,6 +902,11 @@ export function AdminDashboard() {
     setFeedback(null)
     try {
       const supabase = getSupabaseBrowserClient()
+      const validUrls = new Set(
+        [form.imagem_principal_url.trim(), ...form.imagens.map((i) => i.url.trim())].filter(Boolean),
+      )
+      const cleanedMarcacoes = form.marcacoes.filter((m) => m.estrutura.trim() && validUrls.has(m.imagem_url))
+
       const payload = {
         titulo: form.titulo.trim(),
         numero_acervo: form.numero_acervo.trim() || null,
@@ -576,6 +920,7 @@ export function AdminDashboard() {
         estruturas_observaveis: form.estruturas_observaveis.trim() || null,
         achados_principais: form.achados_principais.trim() || null,
         imagem_principal_url: form.imagem_principal_url.trim() || null,
+        marcacoes: cleanedMarcacoes,
         status: targetStatus,
         updated_at: new Date().toISOString(),
       }
@@ -1069,11 +1414,11 @@ export function AdminDashboard() {
             </div>
 
             {/* Marked Image Upload (with arrows) */}
-            <div className="flex flex-col gap-3 rounded-lg border border-primary/30 bg-secondary/30 p-4 md:col-span-2">
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4 md:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
-                    <Tag className="size-4" />
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                    <Tag className="size-4 text-primary" />
                     Imagem com Setas / Marcações (opcional)
                   </h3>
                   <p className="text-xs text-muted-foreground">
@@ -1219,6 +1564,16 @@ export function AdminDashboard() {
                 </div>
               )}
             </div>
+
+            {/* Interactive Pin Editor */}
+            <InteractivePinEditor
+              principalUrl={form.imagem_principal_url}
+              principalAumento={form.aumento}
+              imagens={form.imagens}
+              estruturasText={form.estruturas_observaveis}
+              marcacoes={form.marcacoes}
+              onChange={(marcacoes) => setForm({ ...form, marcacoes })}
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
