@@ -12,7 +12,7 @@ export default function SobrePage() {
         <p>
           O Atlas Histológico Digital é um banco público e gratuito de lâminas histológicas da Faculdade de Medicina de
           Jundiaí (FMJ), criado para apoiar o ensino e a pesquisa em Histologia. Cada lâmina do acervo físico é
-          digitalizada em alta resolução no Laboratório 1 e acompanhada de conteúdo didático: descrição, estruturas
+          digitalizada em alta resolução no Laboratório de Histologia (na unidade 1 da FMJ) e acompanhada de conteúdo didático: descrição, estruturas
           observáveis, achados principais e ficha técnica.
         </p>
         <p>
