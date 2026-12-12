@@ -32,7 +32,7 @@ export function SiteHeader({ defaultQuery = '' }: { defaultQuery?: string }) {
               <span className="font-heading text-lg font-bold uppercase leading-tight tracking-tight text-foreground md:text-xl">
                 Atlas Histológico Digital — FMJ
               </span>
-              <span className="text-sm text-muted-foreground">Banco de Lâminas Histológicas — Ensino e Pesquisa</span>
+              <span className="text-sm text-muted-foreground">Banco de Lâminas Histológicas</span>
             </span>
           </Link>
 
