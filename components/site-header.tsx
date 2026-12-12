@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Lock, Menu, Search, X } from 'lucide-react'
+import { Menu, Search, X } from 'lucide-react'
 
 const navLinks = [
   { href: '/', label: 'Início' },
@@ -37,24 +37,15 @@ export function SiteHeader({ defaultQuery = '' }: { defaultQuery?: string }) {
             </span>
           </Link>
 
-          <div className="flex items-center gap-2 lg:hidden">
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
-            >
-              <Lock className="size-4" aria-hidden="true" />
-              <span className="sr-only sm:not-sr-only">Admin</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-expanded={menuOpen}
-              aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
-              className="inline-flex items-center justify-center rounded-md border border-input bg-card p-2 text-foreground transition-colors hover:bg-muted"
-            >
-              {menuOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+            className="inline-flex items-center justify-center rounded-md border border-input bg-card p-2 text-foreground transition-colors hover:bg-muted lg:hidden"
+          >
+            {menuOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
+          </button>
         </div>
 
         <form action="/busca" role="search" className="relative flex-1 lg:max-w-xl">
@@ -100,13 +91,6 @@ export function SiteHeader({ defaultQuery = '' }: { defaultQuery?: string }) {
               {link.label}
             </Link>
           ))}
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2.5 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-          >
-            Acesso Administrativo
-            <Lock className="size-4" aria-hidden="true" />
-          </Link>
         </nav>
       </div>
     </header>
