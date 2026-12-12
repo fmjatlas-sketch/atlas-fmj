@@ -26,6 +26,9 @@ type Props = {
 export function SlideViewer({ titulo, principal, complementares }: Props) {
   const images = [principal, ...complementares]
   const markedIndex = images.findIndex((img) => img.com_marcacao)
+  const unmarkedIndex = images.findIndex((img) => !img.com_marcacao)
+  const canToggleMarks = markedIndex !== -1 && unmarkedIndex !== -1
+
   const [activeIndex, setActiveIndex] = useState(0)
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -112,8 +115,8 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
   }
 
   const toggleMarks = () => {
-    if (markedIndex === -1) return
-    selectImage(active.com_marcacao ? 0 : markedIndex)
+    if (!canToggleMarks) return
+    selectImage(active.com_marcacao ? unmarkedIndex : markedIndex)
   }
 
   const activeMagnification = MAGNIFICATIONS.find((m) => Math.abs(m.scale - scale) < 0.01)?.label
@@ -123,7 +126,7 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
 
   return (
     <section aria-label="Visualizador da lâmina" className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="relative bg-muted">
+      <div className="relative bg-muted/60">
         <div
           ref={containerRef}
           tabIndex={0}
@@ -136,7 +139,7 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
           onKeyDown={onKeyDown}
           onDoubleClick={() => applyScale(scale * 2)}
           className={cn(
-            'relative aspect-[4/3] w-full touch-none select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:aspect-[16/10]',
+            'relative h-[52vh] min-h-[340px] max-h-[760px] w-full touch-none select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:h-[68vh]',
             scale > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in',
           )}
         >
@@ -150,10 +153,10 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
               alt=""
               fill
               priority
-              sizes="(min-width: 1280px) 60vw, 100vw"
+              sizes="100vw"
               quality={95}
               draggable={false}
-              className="object-cover"
+              className="object-contain"
             />
           </div>
         </div>
@@ -204,14 +207,14 @@ export function SlideViewer({ titulo, principal, complementares }: Props) {
         <label
           className={cn(
             'flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium',
-            markedIndex === -1 ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-primary',
+            !canToggleMarks ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-primary',
           )}
         >
           <input
             type="checkbox"
             checked={active.com_marcacao}
             onChange={toggleMarks}
-            disabled={markedIndex === -1}
+            disabled={!canToggleMarks}
             className="size-4 accent-primary"
           />
           Exibir Setas/Marcações
