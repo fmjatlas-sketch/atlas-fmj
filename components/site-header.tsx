@@ -9,6 +9,7 @@ const navLinks = [
   { href: '/', label: 'Início' },
   { href: '/sobre', label: 'Sobre o Projeto' },
   { href: '/galeria', label: 'Galeria' },
+  { href: '/simulado', label: 'Simulado' },
 ]
 
 export function SiteHeader({ defaultQuery = '' }: { defaultQuery?: string }) {
