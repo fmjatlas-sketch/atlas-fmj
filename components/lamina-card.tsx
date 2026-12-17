@@ -10,16 +10,24 @@ import type { LaminaComRelacoes } from '@/lib/types'
 
 export function LaminaCard({
   lamina,
-  tagHref,
+  tagBasePath,
   onToggleSaved,
 }: {
   lamina: LaminaComRelacoes
-  tagHref?: (tag: string) => string
+  tagBasePath?: string
   onToggleSaved?: (ids: string[]) => void
 }) {
   const [saved, setSaved] = useState(false)
-  const href = tagHref ?? ((tag: string) => `/busca?q=${encodeURIComponent(tag)}`)
   const metaLine = [lamina.coloracao, lamina.aumento].filter(Boolean).join(' • ')
+
+  const buildTagHref = (tag: string) => {
+    const encoded = encodeURIComponent(tag)
+    if (tagBasePath) {
+      const separator = tagBasePath.includes('?') ? '&' : '?'
+      return `${tagBasePath}${separator}tag=${encoded}`
+    }
+    return `/busca?q=${encoded}`
+  }
 
   useEffect(() => {
     setSaved(getSavedLaminaIds().includes(lamina.id))
@@ -83,7 +91,7 @@ export function LaminaCard({
             {lamina.tags.map((tag) => (
               <li key={tag.id}>
                 <Link
-                  href={href(tag.nome)}
+                  href={buildTagHref(tag.nome)}
                   className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground hover:bg-primary hover:text-primary-foreground"
                 >
                   #{tag.nome}
