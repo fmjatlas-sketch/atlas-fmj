@@ -32,7 +32,7 @@ export default async function SistemaPage({ params, searchParams }: Props) {
   )
   const filtered = tag ? laminas.filter((l) => l.tags.some((t) => t.nome === tag)) : laminas
   const groups = groupByOrgao(filtered)
-  const tagHref = (nome: string) => `/sistema/${slug}?tag=${encodeURIComponent(nome)}`
+  const tagBasePath = `/sistema/${slug}`
 
   return (
     <div className="flex flex-col gap-6">
@@ -57,7 +57,7 @@ export default async function SistemaPage({ params, searchParams }: Props) {
               return (
                 <li key={t.id}>
                   <Link
-                    href={active ? `/sistema/${slug}` : tagHref(t.nome)}
+                    href={active ? tagBasePath : `${tagBasePath}?tag=${encodeURIComponent(t.nome)}`}
                     aria-pressed={active}
                     scroll={false}
                     className={cn(
@@ -95,7 +95,7 @@ export default async function SistemaPage({ params, searchParams }: Props) {
             </div>
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {items.map((lamina) => (
-                <LaminaCard key={lamina.id} lamina={lamina} tagHref={tagHref} />
+                <LaminaCard key={lamina.id} lamina={lamina} tagBasePath={tagBasePath} />
               ))}
             </div>
           </section>
