@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Bookmark, BookmarkCheck, CheckSquare, Eye, EyeOff, Square } from 'lucide-react'
-import { toggleSavedLaminaId, getSavedLaminaIds } from '@/lib/study-storage'
+import { getSavedLaminaIds, toggleSavedLaminaId } from '@/lib/study-storage'
 import { cn } from '@/lib/utils'
 import type { LaminaComRelacoes } from '@/lib/types'
 
@@ -55,7 +55,6 @@ export function LaminaStudyTools({ lamina }: { lamina: LaminaComRelacoes }) {
       aria-label="Ferramentas de estudo da lâmina"
       className="mt-8 flex flex-col gap-5 rounded-xl border border-border bg-card p-5 md:p-6"
     >
-      {/* Barra superior: Estudar mais tarde + Ocultar gabarito */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
           <h2 className="text-base font-bold text-foreground">Modo de estudo</h2>
@@ -113,7 +112,6 @@ export function LaminaStudyTools({ lamina }: { lamina: LaminaComRelacoes }) {
         </div>
       </div>
 
-      {/* Gabarito ocultável (achados principais + checklist de estruturas) */}
       {hideAnswer ? (
         <div className="rounded-lg border border-dashed border-primary/40 bg-muted/40 p-6 text-center">
           <p className="text-sm font-semibold text-foreground">Gabarito oculto para treino prático</p>
@@ -124,7 +122,6 @@ export function LaminaStudyTools({ lamina }: { lamina: LaminaComRelacoes }) {
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
-          {/* Achados principais */}
           <div className="rounded-lg border border-border/80 bg-background p-4">
             <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Achados principais</h3>
             <p className="mt-2 text-sm leading-relaxed text-foreground">
@@ -132,7 +129,6 @@ export function LaminaStudyTools({ lamina }: { lamina: LaminaComRelacoes }) {
             </p>
           </div>
 
-          {/* Checklist de estruturas observáveis */}
           <div className="rounded-lg border border-border/80 bg-background p-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
