@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
 import { Breadcrumb } from '@/components/breadcrumb'
-import { LaminaCard } from '@/components/lamina-card'
+import { GaleriaClient } from '@/components/galeria-client'
 import { getLaminasPublicadas } from '@/lib/data'
 
 export const metadata: Metadata = { title: 'Galeria' }
@@ -17,13 +17,7 @@ export default async function GaleriaPage() {
         <h1 className="text-2xl font-bold md:text-3xl">Galeria do Acervo</h1>
         <p className="text-muted-foreground">Todas as {laminas.length} lâminas publicadas, em ordem de número de acervo.</p>
       </header>
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {[...laminas]
-          .sort((a, b) => a.numero_acervo.localeCompare(b.numero_acervo))
-          .map((lamina) => (
-            <LaminaCard key={lamina.id} lamina={lamina} />
-          ))}
-      </div>
+      <GaleriaClient laminas={laminas} />
     </div>
   )
 }
