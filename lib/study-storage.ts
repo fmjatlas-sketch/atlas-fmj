@@ -1,6 +1,7 @@
 'use client'
 
 const SAVED_LAMINAS_KEY = 'atlas_fmj_estudar_mais_tarde'
+const SYNC_EVENT = 'atlas-fmj-progress-change'
 
 export function getSavedLaminaIds(): string[] {
   if (typeof window === 'undefined') return []
@@ -21,6 +22,7 @@ export function setSavedLaminaIds(ids: string[]): void {
       SAVED_LAMINAS_KEY,
       JSON.stringify(Array.from(new Set(ids.map(String)))),
     )
+    window.dispatchEvent(new Event(SYNC_EVENT))
   } catch {
     // Ignora bloqueios de storage
   }
