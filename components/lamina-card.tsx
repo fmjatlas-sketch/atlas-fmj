@@ -1,13 +1,38 @@
+'use client'
+
+import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { Bookmark, BookmarkCheck } from 'lucide-react'
+import { getSavedLaminaIds, toggleSavedLaminaId } from '@/lib/study-storage'
+import { cn } from '@/lib/utils'
 import type { LaminaComRelacoes } from '@/lib/types'
 
-export function LaminaCard({ lamina, tagHref }: { lamina: LaminaComRelacoes; tagHref?: (tag: string) => string }) {
+export function LaminaCard({
+  lamina,
+  tagHref,
+  onToggleSaved,
+}: {
+  lamina: LaminaComRelacoes
+  tagHref?: (tag: string) => string
+  onToggleSaved?: (ids: string[]) => void
+}) {
+  const [saved, setSaved] = useState(false)
   const href = tagHref ?? ((tag: string) => `/busca?q=${encodeURIComponent(tag)}`)
   const metaLine = [lamina.coloracao, lamina.aumento].filter(Boolean).join(' • ')
 
+  useEffect(() => {
+    setSaved(getSavedLaminaIds().includes(lamina.id))
+  }, [lamina.id])
+
+  function handleSaveClick() {
+    const next = toggleSavedLaminaId(lamina.id)
+    setSaved(next.includes(lamina.id))
+    onToggleSaved?.(next)
+  }
+
   return (
-    <article className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-shadow hover:shadow-md">
+    <article className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       <Link href={`/lamina/${lamina.id}`} className="relative block aspect-[4/3] overflow-hidden bg-muted">
         <Image
           src={lamina.imagem_principal_url || '/placeholder.svg'}
@@ -23,14 +48,36 @@ export function LaminaCard({ lamina, tagHref }: { lamina: LaminaComRelacoes; tag
         )}
       </Link>
       <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex flex-col gap-1">
-          <h3 className="text-pretty text-lg font-semibold leading-snug">
-            <Link href={`/lamina/${lamina.id}`} className="hover:text-primary">
-              {lamina.titulo}
-            </Link>
-          </h3>
-          {metaLine && <p className="text-sm text-muted-foreground">{metaLine}</p>}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <h3 className="text-pretty text-lg font-semibold leading-snug">
+              <Link href={`/lamina/${lamina.id}`} className="hover:text-primary">
+                {lamina.titulo}
+              </Link>
+            </h3>
+            {metaLine && <p className="text-sm text-muted-foreground">{metaLine}</p>}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSaveClick}
+            aria-label={saved ? 'Remover de estudar mais tarde' : 'Salvar para estudar mais tarde'}
+            title={saved ? 'Salva para estudar mais tarde' : 'Estudar mais tarde'}
+            className={cn(
+              'inline-flex shrink-0 items-center justify-center rounded-md border p-2 transition-colors',
+              saved
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+            )}
+          >
+            {saved ? (
+              <BookmarkCheck className="size-4" aria-hidden="true" />
+            ) : (
+              <Bookmark className="size-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
+
         {lamina.tags.length > 0 && (
           <ul className="mt-auto flex flex-wrap gap-1.5" aria-label="Tags">
             {lamina.tags.map((tag) => (
