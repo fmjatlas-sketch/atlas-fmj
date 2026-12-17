@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { LaminaInteractive } from '@/components/didactic-panel'
+import { LaminaStudyTools } from '@/components/lamina-study-tools'
 import { getLaminaPublicada, getLaminasPublicadasByCategoria } from '@/lib/data'
 
 export const dynamic = 'force-dynamic'
@@ -28,10 +29,13 @@ export default async function LaminaPage({ params }: Props) {
   const next = idx !== -1 && idx < siblings.length - 1 ? siblings[idx + 1] : null
 
   return (
-    <LaminaInteractive
-      lamina={lamina}
-      prevLamina={prev ? { id: prev.id, titulo: prev.titulo, numero_acervo: prev.numero_acervo } : null}
-      nextLamina={next ? { id: next.id, titulo: next.titulo, numero_acervo: next.numero_acervo } : null}
-    />
+    <>
+      <LaminaInteractive
+        lamina={lamina}
+        prevLamina={prev ? { id: prev.id, titulo: prev.titulo, numero_acervo: prev.numero_acervo } : null}
+        nextLamina={next ? { id: next.id, titulo: next.titulo, numero_acervo: next.numero_acervo } : null}
+      />
+      <LaminaStudyTools lamina={lamina} />
+    </>
   )
 }
