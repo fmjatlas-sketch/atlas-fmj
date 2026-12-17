@@ -16,7 +16,17 @@ export function LaminaStudyTools({ lamina }: { lamina: LaminaComRelacoes }) {
   const checklistKey = `${CHECKLIST_PREFIX}${lamina.id}`
 
   useEffect(() => {
-    setSaved(getSavedLaminaIds().includes(lamina.id))
+    const syncSaved = () => setSaved(getSavedLaminaIds().includes(lamina.id))
+    syncSaved()
+    window.addEventListener('atlas-fmj-progress-change', syncSaved)
+    window.addEventListener('storage', syncSaved)
+    return () => {
+      window.removeEventListener('atlas-fmj-progress-change', syncSaved)
+      window.removeEventListener('storage', syncSaved)
+    }
+  }, [lamina.id])
+
+  useEffect(() => {
     try {
       const raw = window.localStorage.getItem(checklistKey)
       if (raw) {
@@ -26,7 +36,7 @@ export function LaminaStudyTools({ lamina }: { lamina: LaminaComRelacoes }) {
     } catch {
       // Ignora bloqueios de storage
     }
-  }, [lamina.id, checklistKey])
+  }, [checklistKey])
 
   function handleToggleSave() {
     const next = toggleSavedLaminaId(lamina.id)
