@@ -4,15 +4,16 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ArrowRight, Bookmark, CheckCircle2 } from 'lucide-react'
 import { LaminaCard } from '@/components/lamina-card'
+import { getSavedLaminaIds, toggleSavedLaminaId } from '@/lib/study-storage'
 import type { LaminaComRelacoes } from '@/lib/types'
 
 const STUDIED_KEY = 'atlas-fmj-studied'
-const REVIEW_LATER_KEY = 'atlas-fmj-review-later'
 const SYNC_EVENT = 'atlas-fmj-progress-change'
 
-function readIds(key: string): string[] {
+function readStudiedIds(): string[] {
+  if (typeof window === 'undefined') return []
   try {
-    const raw = localStorage.getItem(key)
+    const raw = window.localStorage.getItem(STUDIED_KEY)
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed.map(String) : []
   } catch {
@@ -20,13 +21,13 @@ function readIds(key: string): string[] {
   }
 }
 
-function toggleId(key: string, id: string): string[] {
-  const current = new Set(readIds(key))
+function toggleStudiedId(id: string): string[] {
+  const current = new Set(readStudiedIds())
   if (current.has(id)) current.delete(id)
   else current.add(id)
   const next = [...current]
   try {
-    localStorage.setItem(key, JSON.stringify(next))
+    window.localStorage.setItem(STUDIED_KEY, JSON.stringify(next))
     window.dispatchEvent(new Event(SYNC_EVENT))
   } catch {
     // ignore storage errors
@@ -40,8 +41,8 @@ function useStudyProgress() {
 
   useEffect(() => {
     const sync = () => {
-      setStudied(readIds(STUDIED_KEY))
-      setReviewLater(readIds(REVIEW_LATER_KEY))
+      setStudied(readStudiedIds())
+      setReviewLater(getSavedLaminaIds())
     }
     sync()
     window.addEventListener(SYNC_EVENT, sync)
@@ -55,8 +56,8 @@ function useStudyProgress() {
   return {
     studied,
     reviewLater,
-    toggleStudied: (id: string) => setStudied(toggleId(STUDIED_KEY, id)),
-    toggleReviewLater: (id: string) => setReviewLater(toggleId(REVIEW_LATER_KEY, id)),
+    toggleStudied: (id: string) => setStudied(toggleStudiedId(id)),
+    toggleReviewLater: (id: string) => setReviewLater(toggleSavedLaminaId(id)),
   }
 }
 
@@ -92,7 +93,7 @@ export function StudyActions({ laminaId }: { laminaId: string }) {
         }`}
       >
         <Bookmark className="size-4" aria-hidden="true" />
-        {isReviewLater ? 'Salva p/ revisão' : 'Revisar depois'}
+        {isReviewLater ? 'Salva p/ revisão' : 'Estudar depois'}
       </button>
     </div>
   )
@@ -120,7 +121,7 @@ export function SistemaProgressBar({ laminaIds }: { laminaIds: string[] }) {
             className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 hover:bg-amber-500/25"
           >
             <Bookmark className="size-3.5" aria-hidden="true" />
-            {reviewCount} {reviewCount === 1 ? 'lâmina' : 'lâminas'} para revisar depois
+            {reviewCount} {reviewCount === 1 ? 'lâmina' : 'lâminas'} para estudar depois
           </Link>
         )}
       </div>
@@ -135,11 +136,10 @@ export function SistemaProgressBar({ laminaIds }: { laminaIds: string[] }) {
 }
 
 export function HomeReviewSection({ laminas }: { laminas: LaminaComRelacoes[] }) {
-  const { reviewLater, studied } = useStudyProgress()
+  const { reviewLater } = useStudyProgress()
   const savedLaminas = laminas.filter((l) => reviewLater.includes(l.id))
-  const studiedCount = laminas.filter((l) => studied.includes(l.id)).length
 
-  if (savedLaminas.length === 0 && studiedCount === 0) return null
+  if (savedLaminas.length === 0) return null
 
   return (
     <section aria-labelledby="revisar-depois-home" className="flex flex-col gap-4">
@@ -147,7 +147,7 @@ export function HomeReviewSection({ laminas }: { laminas: LaminaComRelacoes[] })
         <div className="flex items-center gap-2">
           <Bookmark className="size-5 text-amber-600" aria-hidden="true" />
           <h2 id="revisar-depois-home" className="text-xl font-bold">
-            {savedLaminas.length > 0 ? 'Salvas para revisar depois' : 'Seu progresso de estudo'}
+            Salvas para estudar depois
           </h2>
         </div>
         <Link href="/revisar" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
@@ -156,23 +156,11 @@ export function HomeReviewSection({ laminas }: { laminas: LaminaComRelacoes[] })
         </Link>
       </div>
 
-      {savedLaminas.length > 0 ? (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {savedLaminas.slice(0, 4).map((lamina) => (
-            <LaminaCard key={lamina.id} lamina={lamina} />
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-5 py-4 text-sm">
-          <span className="flex items-center gap-2 font-medium text-foreground">
-            <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
-            Você já estudou {studiedCount} de {laminas.length} lâminas do acervo.
-          </span>
-          <Link href="/revisar" className="font-semibold text-primary hover:underline">
-            Ver estudadas
-          </Link>
-        </div>
-      )}
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        {savedLaminas.slice(0, 4).map((lamina) => (
+          <LaminaCard key={lamina.id} lamina={lamina} />
+        ))}
+      </div>
     </section>
   )
 }
@@ -217,7 +205,7 @@ export function ReviewPageClient({ laminas }: { laminas: LaminaComRelacoes[] }) 
           }`}
         >
           <Bookmark className="size-4" aria-hidden="true" />
-          Revisar depois ({savedLaminas.length})
+          Estudar depois ({savedLaminas.length})
         </button>
 
         <button
@@ -240,11 +228,11 @@ export function ReviewPageClient({ laminas }: { laminas: LaminaComRelacoes[] }) 
         <div className="rounded-lg border border-dashed border-border bg-card px-6 py-14 text-center">
           <p className="text-base font-semibold">
             {tab === 'revisar'
-              ? 'Nenhuma lâmina marcada para revisar depois'
+              ? 'Nenhuma lâmina marcada para estudar depois'
               : 'Nenhuma lâmina marcada como estudada ainda'}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Abra qualquer lâmina do acervo e clique em &ldquo;Revisar depois&rdquo; ou &ldquo;Já estudei&rdquo; para organizar seus estudos.
+            Abra qualquer lâmina do acervo e clique em &ldquo;Estudar depois&rdquo; ou &ldquo;Já estudei&rdquo; para organizar seus estudos.
           </p>
           <Link
             href="/"
