@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight, BookOpen, Microscope } from 'lucide-react'
+import { ArrowRight, Microscope } from 'lucide-react'
+import { HomeInteractiveCards } from '@/components/home-interactive-cards'
 import { LaminaCard } from '@/components/lamina-card'
 import { HomeReviewSection } from '@/components/study-progress'
 import { getCategorias, getLaminasPublicadas } from '@/lib/data'
@@ -18,11 +19,12 @@ export default async function HomePage() {
 
   const recentes = laminas.slice(0, 4)
   const categoriasComLaminas = categorias.filter((c) => c.total > 0).length
+  const coberturaPercentual =
+    categorias.length > 0 ? Math.round((categoriasComLaminas / categorias.length) * 100) : 0
 
   return (
     <div className="flex flex-col gap-10">
-      {/* 1. Banner principal em destaque */}
-      <section className="grid overflow-hidden rounded-lg border border-border bg-card md:grid-cols-2">
+      <section className="grid overflow-hidden rounded-xl border border-border bg-card md:grid-cols-2">
         <div className="flex flex-col justify-center gap-5 p-6 md:p-10">
           <p className="text-sm font-semibold uppercase tracking-wide text-primary">
             Acervo FMJ • {laminas.length} {laminas.length === 1 ? 'lâmina publicada' : 'lâminas publicadas'}
@@ -34,33 +36,30 @@ export default async function HomePage() {
             Explore lâminas digitalizadas do acervo da Faculdade de Medicina de Jundiaí com zoom em alta resolução,
             marcações das estruturas e conteúdo didático preparado para o estudo.
           </p>
-          <div className="flex flex-wrap items-center gap-3">
-            {destaque ? (
-              <Link
-                href={`/lamina/${destaque.id}`}
-                className="inline-flex w-fit items-center gap-2 rounded-md bg-primary px-5 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-              >
-                Abrir lâmina em destaque
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-            ) : (
-              <Link
-                href="/admin"
-                className="inline-flex w-fit items-center gap-2 rounded-md bg-primary px-5 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-              >
-                Acessar painel para publicar lâminas
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-            )}
+          {destaque ? (
             <Link
-              href="/galeria"
-              className="inline-flex w-fit items-center gap-2 rounded-md border border-border bg-background px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-accent"
+              href={`/lamina/${destaque.id}`}
+              className="group inline-flex w-fit items-center gap-2 rounded-md bg-primary px-5 py-3 font-semibold text-primary-foreground transition-all duration-200 hover:opacity-90"
             >
-              Explorar galeria
+              Abrir lâmina em destaque
+              <ArrowRight
+                className="size-4 transition-transform duration-200 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
             </Link>
-          </div>
+          ) : (
+            <Link
+              href="/admin"
+              className="group inline-flex w-fit items-center gap-2 rounded-md bg-primary px-5 py-3 font-semibold text-primary-foreground transition-all duration-200 hover:opacity-90"
+            >
+              Acessar painel para publicar lâminas
+              <ArrowRight
+                className="size-4 transition-transform duration-200 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
+            </Link>
+          )}
         </div>
-
         {destaque ? (
           <Link href={`/lamina/${destaque.id}`} className="group relative min-h-64 overflow-hidden bg-muted">
             <Image
@@ -89,61 +88,38 @@ export default async function HomePage() {
         )}
       </section>
 
-      {/* 2. Faixa de indicadores do acervo */}
-      <section aria-label="Resumo do acervo" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Lâminas publicadas</p>
+      <section aria-label="Resumo do acervo" className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-border bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lâminas publicadas</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{laminas.length}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Categorias no menu</p>
+
+        <div className="rounded-xl border border-border bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Categorias no menu</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{categorias.length}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Áreas já com lâminas</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{categoriasComLaminas}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Iniciativa</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">PIBITI-FMJ-CNPq</p>
+
+        <div className="rounded-xl border border-border bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Áreas com lâminas</p>
+            <span className="text-xs font-semibold tabular-nums text-primary">{coberturaPercentual}%</span>
+          </div>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+            {categoriasComLaminas}/{categorias.length}
+          </p>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-700"
+              style={{ width: `${coberturaPercentual}%` }}
+            />
+          </div>
         </div>
       </section>
 
-      {/* 3. Progresso / revisão */}
+      <HomeInteractiveCards laminas={laminas} />
+
       <HomeReviewSection laminas={laminas} />
 
-      {/* 4. Guia rápido de estudo */}
-      <section aria-label="Como estudar no Atlas" className="rounded-lg border border-border bg-card p-6">
-        <div className="mb-4 flex items-center gap-2">
-          <BookOpen className="size-4 text-primary" aria-hidden="true" />
-          <h2 className="text-lg font-bold">Como aproveitar melhor o Atlas</h2>
-        </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-md border border-border/70 bg-background p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-primary">1. Navegação lateral</p>
-            <p className="mt-1 text-sm font-semibold">Escolha o tecido ou sistema</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Use o menu lateral à esquerda para filtrar por área ou clique no botão de recolher para ganhar largura de leitura.
-            </p>
-          </div>
-          <div className="rounded-md border border-border/70 bg-background p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-primary">2. Análise microscópica</p>
-            <p className="mt-1 text-sm font-semibold">Observe estruturas e marcações</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Abra cada lâmina para conferir coloração, aumento, estruturas observáveis, achados principais e marcações.
-            </p>
-          </div>
-          <div className="rounded-md border border-border/70 bg-background p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-primary">3. Revisão contínua</p>
-            <p className="mt-1 text-sm font-semibold">Acompanhe seu ritmo de estudo</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Consulte a galeria completa e revise as lâminas com calma antes das aulas práticas e provas.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. Lâminas do acervo */}
       <section aria-labelledby="recentes" className="flex flex-col gap-4">
         <div className="flex items-baseline justify-between gap-4">
           <h2 id="recentes" className="text-xl font-bold">
